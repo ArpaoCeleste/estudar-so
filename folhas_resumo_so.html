@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>4 Folhas de Consulta — Sistemas Operativos</title>
+<style>
+  :root {
+    --bg: #efede8;
+    --sheet: #fbfaf7;
+    --soft: #f3f1eb;
+    --rule: #e0ddd3;
+    --ink: #1a1917;
+    --ink-2: #3d3a35;
+    --muted: #706b62;
+    --red: #b42318;
+    --red-bg: #fdf1f0;
+    --code-bg: #f1efe9;
+    --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Code", Consolas, "Courier New", monospace;
+  }
+  body.dark {
+    --bg: #111110;
+    --sheet: #1a1918;
+    --soft: #23211f;
+    --rule: #322f2c;
+    --ink: #efece6;
+    --ink-2: #c9c4bb;
+    --muted: #8f8a81;
+    --red: #f0625a;
+    --red-bg: #2d1816;
+    --code-bg: #121110;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Barra de topo simples */
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    background: color-mix(in srgb, var(--sheet) 94%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--rule);
+    padding: 12px 28px;
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+  }
+  .brand { font-weight: 800; font-size: 1rem; letter-spacing: -0.01em; }
+  .brand span { color: var(--red); }
+  .nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .nav a, button {
+    font: 600 0.85rem/1 var(--sans);
+    color: var(--ink); background: var(--sheet);
+    border: 1px solid var(--rule); border-radius: 8px;
+    padding: 8px 13px; text-decoration: none; cursor: pointer;
+  }
+  .nav a:hover, button:hover { border-color: var(--red); color: var(--red); }
+  button.primary { background: var(--red); border-color: var(--red); color: #fff; }
+  button.primary:hover { filter: brightness(1.08); color: #fff; }
+
+  /* Folhas A4 */
+  .wrap {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 32px 20px 80px;
+    display: flex; flex-direction: column; gap: 40px;
+  }
+  .sheet {
+    background: var(--sheet);
+    border: 1px solid var(--rule);
+    border-radius: 14px;
+    padding: 34px 38px 38px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+  }
+  .sheet-top {
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 14px;
+    margin-bottom: 26px;
+  }
+  .sheet-kicker {
+    font-size: 0.76rem; font-weight: 800; letter-spacing: 0.14em;
+    text-transform: uppercase; color: var(--red);
+  }
+  .sheet-top h1 {
+    margin: 4px 0 6px; font-size: 1.65rem; font-weight: 800; letter-spacing: -0.02em;
+  }
+  .sheet-map {
+    font-size: 0.88rem; color: var(--muted);
+  }
+  .sheet-map b { color: var(--ink); }
+
+  /* Secções limpas (1 coluna confortável ou 2 quando faz sentido) */
+  .sec { margin-bottom: 28px; }
+  .sec:last-child { margin-bottom: 0; }
+  .sec-title {
+    display: flex; align-items: center; gap: 10px;
+    margin: 0 0 12px;
+    font-size: 1.08rem; font-weight: 800; color: var(--ink);
+  }
+  .sec-num {
+    display: inline-grid; place-items: center;
+    width: 26px; height: 26px; border-radius: 6px;
+    background: var(--red); color: #fff;
+    font-size: 0.82rem; font-weight: 800; flex-shrink: 0;
+  }
+
+  /* Caixa de Fórmula / Regra de Ouro */
+  .rule-box {
+    background: var(--red-bg);
+    border-left: 4px solid var(--red);
+    border-radius: 0 10px 10px 0;
+    padding: 14px 18px;
+    margin: 10px 0 14px;
+  }
+  .rule-box .label {
+    display: block; font-size: 0.72rem; font-weight: 800;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--red); margin-bottom: 4px;
+  }
+  .rule-box .big {
+    font-family: var(--mono); font-size: 0.96rem; font-weight: 700; color: var(--ink);
+    line-height: 1.6;
+  }
+
+  /* Passos numerados (Receitas) */
+  .steps {
+    list-style: none; counter-reset: st; margin: 10px 0 14px; padding: 0;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .steps li {
+    counter-increment: st;
+    display: flex; gap: 12px; align-items: baseline;
+    background: var(--soft);
+    border-radius: 8px;
+    padding: 10px 14px;
+  }
+  .steps li::before {
+    content: "Passo " counter(st);
+    font-size: 0.76rem; font-weight: 800; text-transform: uppercase;
+    color: var(--red); white-space: nowrap; min-width: 58px;
+  }
+
+  /* Lista Q&A rápida (Se perguntarem X -> Responde Y) */
+  .qa-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    margin: 10px 0;
+  }
+  .qa-box {
+    background: var(--soft);
+    border-radius: 10px;
+    padding: 12px 15px;
+    border-left: 3px solid var(--rule);
+  }
+  .qa-box.hot { border-left-color: var(--red); }
+  .qa-box .q { font-weight: 750; color: var(--ink); margin-bottom: 4px; font-size: 0.92rem; }
+  .qa-box .a { color: var(--ink-2); font-size: 0.89rem; }
+
+  /* 2 colunas só para tabelas lado a lado */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 10px 0; }
+
+  /* Tabelas limpas */
+  table {
+    width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.9rem;
+  }
+  th {
+    text-align: left; font-size: 0.76rem; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--muted); border-bottom: 2px solid var(--ink);
+    padding: 8px 10px 8px 0;
+  }
+  td {
+    border-bottom: 1px solid var(--rule);
+    padding: 9px 10px 9px 0; vertical-align: top; color: var(--ink-2);
+  }
+  tr:last-child td { border-bottom: 0; }
+  td strong, p strong, li strong { color: var(--ink); }
+  .red { color: var(--red); font-weight: 800; }
+
+  /* Código limpo e legível */
+  code {
+    font-family: var(--mono); font-size: 0.86em;
+    background: var(--code-bg); color: var(--ink);
+    padding: 1px 5px; border-radius: 4px;
+  }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin: 10px 0;
+    font-family: var(--mono); font-size: 0.85rem; line-height: 1.55;
+    overflow-x: auto; white-space: pre-wrap;
+  }
+
+  /* Exemplo resolvido */
+  .ex {
+    background: var(--soft);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin: 10px 0;
+    font-size: 0.92rem;
+  }
+  .ex-title {
+    font-size: 0.76rem; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--muted); margin-bottom: 6px;
+  }
+
+  @media (max-width: 780px) {
+    .sheet { padding: 20px; }
+    .qa-grid, .two-col { grid-template-columns: 1fr; }
+  }
+  @page { size: A4 portrait; margin: 8mm; }
+  @media print {
+    .topbar { display: none !important; }
+    body, body.dark {
+      background: #fff !important; color: #000 !important; font-size: 8.5pt; line-height: 1.35;
+      --sheet:#fff; --soft:#f5f5f5; --rule:#ccc; --ink:#000; --ink-2:#111; --muted:#444; --red:#b42318; --red-bg:#f9eceb; --code-bg:#f4f4f4;
+    }
+    .wrap { max-width: none; padding: 0; gap: 0; }
+    .sheet {
+      border: 0; border-radius: 0; box-shadow: none; padding: 0;
+      page-break-after: always; break-after: page;
+    }
+    .sheet:last-child { page-break-after: auto; break-after: auto; }
+    .sheet-top { margin-bottom: 12px; padding-bottom: 8px; }
+    .sheet-top h1 { font-size: 13pt; }
+    .sec { margin-bottom: 12px; break-inside: avoid; }
+    .sec-title { font-size: 9.5pt; margin-bottom: 6px; }
+    .sec-num { width: 18px; height: 18px; font-size: 7.5pt; }
+    .rule-box, .ex { padding: 7px 10px; margin: 5px 0; }
+    .rule-box .big { font-size: 8pt; }
+    .steps li { padding: 5px 8px; }
+    .qa-box { padding: 6px 9px; }
+    pre { font-size: 7.2pt; padding: 7px 9px; }
+    table { font-size: 7.6pt; }
+    th, td { padding: 4px 6px 4px 0; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">4 Folhas de Consulta <span>· Sistemas Operativos</span></div>
+  <nav class="nav">
+    <a href="#f1">Folha 1 · Trabalho G23</a>
+    <a href="#f2">Folha 2 · CPU &amp; Deadlock</a>
+    <a href="#f3">Folha 3 · Memória &amp; MMU</a>
+    <a href="#f4">Folha 4 · Banqueiro &amp; V/F</a>
+    <a href="guia_estudo_so.html">Guia Completo</a>
+    <button id="themeBtn" type="button">Escuro</button>
+    <button onclick="window.print()" type="button" class="primary">Imprimir / PDF</button>
+  </nav>
+</header>
+
+<main class="wrap">
+
+  <!-- ===================================================================
+       FOLHA 1 — TRABALHO PRÁTICO GRUPO 23 + JAVA THREADS
+       =================================================================== -->
+  <section class="sheet" id="f1">
+    <div class="sheet-top">
+      <div class="sheet-kicker">Folha 1 de 4 · Parte Prática</div>
+      <h1>O Vosso Trabalho (Grupo 23) + Threads em Java</h1>
+      <div class="sheet-map"><b>Nesta folha:</b> 1. Como funciona o vosso programa · 2. Respostas rápidas da defesa · 3. Números do relatório · 4. Os 6 estados de Thread em Java</div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">1</span>Como funciona o vosso programa (<code>so_grupo23</code>)</h2>
+      <table>
+        <tr><th>Classe</th><th>O que faz (1 linha para explicar ao stor)</th></tr>
+        <tr><td><code>Task</code></td><td>Guarda <code>id</code> e <code>value</code> (<code>final</code> = imutável). <code>process()</code> calcula <code>(long) value * value</code> (evita overflow de <code>int</code>).</td></tr>
+        <tr><td><code>TaskQueue</code></td><td>Fila circular feita à mão (<code>Task[]</code>) com <code>put()</code> e <code>take()</code> protegidos por <code>synchronized</code>, <code>wait()</code> e <code>notifyAll()</code>.</td></tr>
+        <tr><td><code>Producer</code></td><td><code>Runnable</code> que cria tarefas no seu intervalo <code>[startValue, endValue]</code> e grava o total em <code>SystemStats</code> no <code>finally</code>.</td></tr>
+        <tr><td><code>Consumer</code></td><td><code>Runnable</code> que tira tarefas, calcula o quadrado, acumula tudo localmente e para quando recebe <code>task == POISON_PILL</code>.</td></tr>
+        <tr><td><code>SystemStats</code></td><td>Guarda totais, distribuição por consumidor, tempo (<code>System.nanoTime()</code>) e valida <code>expectedChecksum = 1²+…+N²</code>.</td></tr>
+        <tr><td><code>RaceConditionDemo</code></td><td>4 threads × 250 000 = 1 000 000 em <code>totalProcessed</code>: compara <strong>Sem sync</strong> vs <code>synchronized</code> vs <code>Semaphore(1)</code>.</td></tr>
+        <tr><td><code>Main</code></td><td>Arranca consumidores → arranca produtores → <code>join()</code> produtores → envia <code>numConsumidores</code> pills → <code>join()</code> consumidores.</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">2</span>Se o stor perguntar na prova… (Respostas prontas)</h2>
+      <div class="qa-grid">
+        <div class="qa-box hot">
+          <div class="q">Porque usam <code>while</code> e não <code>if</code> antes de <code>wait()</code>?</div>
+          <div class="a">Por 2 razões: (1) protege contra <strong>falsos despertares</strong> (<em>spurious wakeups</em>); (2) outra thread pode voltar a encher/esvaziar a fila antes de esta readquirir o lock.</div>
+        </div>
+        <div class="qa-box hot">
+          <div class="q">Porque usam <code>notifyAll()</code> e não <code>notify()</code>?</div>
+          <div class="a">Produtores e consumidores dormem no <strong>mesmo monitor</strong> (<code>this</code>). <code>notify()</code> podia acordar outro produtor em vez de um consumidor → sinal perdido → <strong>deadlock</strong>.</div>
+        </div>
+        <div class="qa-box hot">
+          <div class="q">Porque fazem <code>tarefas[inicio] = null</code> no <code>take()</code>?</div>
+          <div class="a">Limpa a referência do array circular para o Garbage Collector libertar memória (evita <strong>object loitering</strong>).</div>
+        </div>
+        <div class="qa-box hot">
+          <div class="q">Porque comparam <code>task == POISON_PILL</code> (e não <code>id == -1</code>)?</div>
+          <div class="a">Comparar por referência (<code>==</code>) garante que só a instância sentinela única encerra o consumidor; uma tarefa normal com <code>id=-1</code> não o mata.</div>
+        </div>
+        <div class="qa-box">
+          <div class="q">Porque NÃO existe deadlock no vosso programa?</div>
+          <div class="a">Nunca há <strong>locks aninhados</strong>: nenhuma thread segura <code>TaskQueue</code> enquanto pede <code>SystemStats</code> → quebra Retenção e Espera + Espera Circular.</div>
+        </div>
+        <div class="qa-box">
+          <div class="q">Porque é que <code>Semaphore(1)</code> usa <code>finally</code>?</div>
+          <div class="a">Para garantir que <code>mutex.release()</code> corre <strong>sempre</strong>, mesmo que dê exceção. Sem <code>finally</code>, as outras threads ficavam presas para sempre.</div>
+        </div>
+        <div class="qa-box">
+          <div class="q">E se enviassem <code>POISON_PILL</code> antes do <code>join()</code> dos produtores?</div>
+          <div class="a">Os consumidores terminavam cedo, a fila enchia e os produtores ficavam bloqueados em <code>wait()</code> para sempre (<strong>deadlock</strong>).</div>
+        </div>
+        <div class="qa-box">
+          <div class="q">Porque <code>MAX_TAREFAS = 3_000_000</code> na <code>Main</code>?</div>
+          <div class="a">Acima de ~3 milhões, a soma dos quadrados (<code>expectedChecksum</code>) dava overflow em <code>long</code>.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">3</span>Números exatos do vosso Relatório</h2>
+      <div class="two-col">
+        <div>
+          <table>
+            <tr><th>RaceConditionDemo (1M)</th><th>Obtido</th><th>Tempo</th></tr>
+            <tr><td>Sem sincronização</td><td class="red">435 792 (564 208 perd.)</td><td>15,860 ms</td></tr>
+            <tr><td><code>synchronized</code></td><td>1 000 000 (0 perd.)</td><td>30,352 ms</td></tr>
+            <tr><td><code>Semaphore(1)</code></td><td>1 000 000 (0 perd.)</td><td>17,623 ms</td></tr>
+          </table>
+        </div>
+        <div>
+          <table>
+            <tr><th>4 Cenários (10k, fila 20)</th><th>Distribuição</th><th>Tempo</th></tr>
+            <tr><td>1P / 1C</td><td>C1: 10 000</td><td>13,594 ms</td></tr>
+            <tr><td>2P / 1C</td><td>C1: 10 000</td><td>5,231 ms</td></tr>
+            <tr><td>1P / 2C</td><td>4842 / 5158</td><td class="red">4,691 ms</td></tr>
+            <tr><td>2P / 2C</td><td>5042 / 4958</td><td>7,015 ms</td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="rule-box">
+        <span class="label">Explicação do Cenário 4 (sai sempre na defesa!)</span>
+        2P/2C (7,015 ms) foi mais lento que 1P/2C (4,691 ms) porque cada tarefa (<code>v*v</code>) demora nanossegundos; meter 4 threads a disputar o único lock da fila (cap. 20) cria <strong>contenção e trocas de contexto</strong> que custam mais do que o paralelismo ganho.
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">4</span>Os 6 Estados de uma Thread em Java (PL_04)</h2>
+      <table>
+        <tr><th>NEW</th><th>RUNNABLE</th><th>BLOCKED</th><th>WAITING</th><th>TIMED_WAITING</th><th>TERMINATED</th></tr>
+        <tr>
+          <td>Criada sem <code>start()</code></td>
+          <td>Após <code>start()</code> (Pronta ou a Correr)</td>
+          <td>À espera de entrar num <code>synchronized</code></td>
+          <td>Em <code>wait()</code> ou <code>join()</code> sem tempo</td>
+          <td>Em <code>sleep(ms)</code> ou <code>join(ms)</code></td>
+          <td>Acabou o <code>run()</code></td>
+        </tr>
+      </table>
+      <p style="margin:6px 0 0;color:var(--ink-2)"><strong>Regras base:</strong> <code>start()</code> cria thread; <code>run()</code> corre na thread atual. <code>wait()</code> fora de <code>synchronized</code> lança <code>IllegalMonitorStateException</code>.</p>
+    </div>
+  </section>
+
+  <!-- ===================================================================
+       FOLHA 2 — ESCALONAMENTO DE CPU, SINCRONIZAÇÃO & DEADLOCKS
+       =================================================================== -->
+  <section class="sheet" id="f2">
+    <div class="sheet-top">
+      <div class="sheet-kicker">Folha 2 de 4 · CPU &amp; Concorrência</div>
+      <h1>Escalonamento de CPU, Sincronização &amp; Deadlocks</h1>
+      <div class="sheet-map"><b>Nesta folha:</b> 1. Fórmulas e tabela de CPU · 2. Como resolver SRTF / RR / SJF · 3. Monitor vs Semáforo · 4. Coffman e Deadlocks</div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">1</span>Fórmulas de Escalonamento de CPU (Decora isto!)</h2>
+      <div class="rule-box">
+        <span class="label">As 3 Fórmulas Oficiais</span>
+        <div class="big">
+          Turnaround (Tempo de vida) = T_fim − T_chegada<br>
+          Tempo de Espera (Waiting)  = Turnaround − Duração<br>
+          Tempo de Resposta          = T_1º_início − T_chegada
+        </div>
+      </div>
+      <table>
+        <tr><th>Algoritmo</th><th>Interrompe? (Preemptivo)</th><th>Regra simples</th><th>Problema típico</th></tr>
+        <tr><td><strong>FCFS</strong></td><td>Não</td><td>Quem chega primeiro corre até ao fim.</td><td><strong>Efeito comboio</strong> (1 grande atrasa os pequenos).</td></tr>
+        <tr><td><strong>SJF</strong></td><td>Não</td><td>Corre o mais curto disponível até ao fim.</td><td>Ótimo em espera média, mas pode dar <em>starvation</em>.</td></tr>
+        <tr><td><strong>SRTF</strong></td><td><strong>Sim</strong></td><td>Sempre que chega um novo, corre quem tiver <strong>menor tempo restante</strong>.</td><td>Ótimo em espera média; muitas trocas.</td></tr>
+        <tr><td><strong>Prioridades</strong></td><td>Ambos</td><td>Corre o de maior prioridade.</td><td><em>Starvation</em> nos baixos → solução: <strong>Aging</strong>.</td></tr>
+        <tr><td><strong>Round-Robin</strong></td><td><strong>Sim</strong> (quantum <code>q</code>)</td><td>Cada um corre no máximo <code>q</code> e vai para o fim da fila.</td><td><code>q</code> grande = FCFS · <code>q</code> pequeno = muito context switch.</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">2</span>Exemplo Resolvido (Teste Modelo 24/25)</h2>
+      <div class="ex">
+        <div class="ex-title">Dados: P0(cheg 0.0, dur 0.2) · P1(0.0, 0.1) · P2(0.1, 0.1) · P3(0.1, 0.5) · P4(0.5, 0.2) · P5(0.5, 0.3)</div>
+        <p style="margin:4px 0"><strong>SRTF:</strong> <code>| P1 (0–0.1) | P2 (0.1–0.2) | P0 (0.2–0.4) | P3 (0.4–0.5) | P4 (0.5–0.7) | P5 (0.7–1.0) | P3 (1.0–1.4) |</code><br>
+        → Turnaround médio = <strong>0,43333</strong> (Solução Oficial) · Espera média real = <strong>0,20000</strong>.</p>
+        <p style="margin:6px 0 0"><strong>Round-Robin (q = 0.6):</strong> <code>| P0 (0–0.2) | P1 (0.2–0.3) | P2 (0.3–0.4) | P3 (0.4–0.9) | P4 (0.9–1.1) | P5 (1.1–1.4) |</code><br>
+        → Turnaround médio = <strong>0,51667</strong> (pior que SRTF) · Espera média real = <strong>0,28333</strong>. <span class="red">(Nota: no teste mostra SEMPRE Turnaround E Espera!)</span></p>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">3</span>Processos vs Threads, Secção Crítica &amp; Monitor vs Semáforo</h2>
+      <div class="two-col">
+        <div class="qa-box">
+          <div class="q">Processo vs Thread + Context Switch</div>
+          <div class="a">
+            • <strong>Processo:</strong> memória isolada + PCB.<br>
+            • <strong>Thread:</strong> partilha código/heap/ficheiros; tem <strong>stack, PC e registos próprios</strong>.<br>
+            • <strong>Context Switch:</strong> guardar/carregar PCB. É de <strong>CPU</strong> (não de memória!).<br>
+            • <strong>Modo Utilizador vs Kernel:</strong> instruções privilegiadas (I/O, tabelas) só em Kernel via <em>system calls</em>.
+          </div>
+        </div>
+        <div class="qa-box">
+          <div class="q">Secção Crítica (3 Requisitos)</div>
+          <div class="a">
+            1. <strong>Exclusão Mútua:</strong> só 1 thread de cada vez.<br>
+            2. <strong>Progresso:</strong> quem está fora não bloqueia quem quer entrar.<br>
+            3. <strong>Espera Limitada:</strong> ninguém espera para sempre.<br>
+            • <strong>Monitor</strong> (<code>synchronized</code>): lock implícito no objeto.<br>
+            • <strong>Semáforo</strong> (<code>Semaphore(N)</code>): contador (<code>acquire</code>/<code>release</code> em <code>finally</code>).
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">4</span>Deadlocks — 4 Condições de Coffman &amp; 4 Estratégias</h2>
+      <div class="rule-box">
+        <span class="label">As 4 Condições de Coffman (têm de acontecer TODAS ao mesmo tempo)</span>
+        <div class="big">1. Exclusão Mútua · 2. Retenção e Espera · 3. Não Preempção · 4. Espera Circular</div>
+        <div style="margin-top:4px;font-size:0.88rem"><strong>CUIDADO:</strong> Se o recurso tiver <strong>várias instâncias</strong>, Espera Circular é necessária mas <span class="red">NÃO garante deadlock</span>!</div>
+      </div>
+      <table>
+        <tr><th>Estratégia</th><th>Como funciona</th><th>Exemplo / Palavra-chave</th></tr>
+        <tr><td><strong>1. Ignorar</strong></td><td>Finge que não acontece (raro).</td><td>Algoritmo da Avestruz.</td></tr>
+        <tr><td><strong>2. Prevenção</strong></td><td>Impede estruturalmente 1 das 4 condições.</td><td>Adquirir locks sempre pela mesma ordem (quebra espera circular).</td></tr>
+        <tr><td><strong>3. Evitação</strong></td><td>Só dá o recurso se ficar em <strong>estado seguro</strong>.</td><td><strong>Algoritmo do Banqueiro</strong> (ver Folha 4).</td></tr>
+        <tr><td><strong>4. Deteção + Recuperação</strong></td><td>Deixa acontecer, deteta ciclo e desbloqueia.</td><td>Terminar processos ou fazer <span class="red">Rollback</span> (NÃO é evitação!).</td></tr>
+      </table>
+      <p style="margin:6px 0 0;color:var(--ink-2)"><strong>Starvation (Míngua):</strong> processo espera indefinidamente sem haver deadlock → solução: <strong>Aging</strong> (subir prioridade com o tempo).</p>
+    </div>
+  </section>
+
+  <!-- ===================================================================
+       FOLHA 3 — MEMÓRIA, MMU, BUDDY & SEGURANÇA
+       =================================================================== -->
+  <section class="sheet" id="f3">
+    <div class="sheet-top">
+      <div class="sheet-kicker">Folha 3 de 4 · Cálculos de Memória</div>
+      <h1>MMU, Bits de Endereço, Buddy, Alocação &amp; Segurança</h1>
+      <div class="sheet-map"><b>Nesta folha:</b> 1. Bits Lógico vs Físico · 2. Receita MMU passo a passo · 3. Sistema Buddy (1 MB) · 4. Best/Worst-Fit &amp; Segurança</div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">1</span>Quantos bits têm os endereços Lógico e Físico? (Sai em Escolha Múltipla!)</h2>
+      <div class="rule-box">
+        <span class="label">Fórmula Direta</span>
+        <div class="big">
+          Bits Endereço Lógico = log2(N_páginas) + log2(Tam_página)<br>
+          Bits Endereço Físico = log2(N_frames)  + log2(Tam_página)
+        </div>
+      </div>
+      <div class="ex">
+        <div class="ex-title">Exemplo real (Exame 24/25) — 64 páginas de 1024 bits cada, 32 frames</div>
+        • <code>64 = 2⁶</code> (6 bits) · <code>32 = 2⁵</code> (5 bits) · <code>1024 = 2¹⁰</code> (10 bits)<br>
+        • <strong>Lógico</strong> = 6 + 10 = <span class="red">16 bits</span> · <strong>Físico</strong> = 5 + 10 = <span class="red">15 bits</span>. &nbsp; (Potências: <code>2⁵=32, 2⁶=64, 2⁸=256, 2¹⁰=1024, 2¹⁴=16384</code>)
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">2</span>Receita MMU: Traduzir Endereço Virtual → Físico (Sem usar binário!)</h2>
+      <ol class="steps">
+        <li><div><strong>Descobre o tamanho da página em bytes:</strong> <code>1 KB = 1024</code> · <code>16 KB = 16384</code>.</div></li>
+        <li><div><strong>Divide o endereço virtual pelo tamanho da página:</strong> Quociente = <strong>índice da página</strong> · Resto = <strong>offset</strong>.</div></li>
+        <li><div><strong>Vai à linha do índice na Tabela de Páginas</strong> <span class="red">(ATENÇÃO: a primeira linha é 0, não é 1!)</span>. Se o bit de presença for <strong>0 → PAGE FAULT</strong>.</div></li>
+        <li><div><strong>Se o bit for 1:</strong> converte os bits da frame dessa linha para decimal e faz: <code>Físico = frame × Tam_página + offset</code>.</div></li>
+      </ol>
+      <div class="ex">
+        <div class="ex-title">Exemplos resolvidos (Bate 100% certo com os exames!)</div>
+        • <strong>Teste Modelo 24/25</strong> (pág. 16 KB = <code>16384</code>): Virtual <code>25820</code> → <code>25820 ÷ 16384 = 1</code> (resto <code>9436</code>). Linha 1 tem frame <code>101</code> (= 5), bit 1 → <code>5 × 16384 + 9436 =</code> <span class="red">91356</span>.<br>
+        • <strong>Virtual <code>10000</code></strong> → <code>10000 ÷ 16384 = 0</code> (resto <code>10000</code>). Linha 0 tem frame <code>110</code> (= 6), bit 1 → <code>6 × 16384 + 10000 =</code> <span class="red">108304</span>.<br>
+        • <strong>Inverso (Físico → Lógico, Exame 16/17, pág 1024):</strong> Físico <code>3131</code> → <code>3131 ÷ 1024 = 3</code> (<code>011</code>, resto <code>59</code>). Procura <code>011</code> com bit 1 na tabela = linha <code>6</code> → <code>6 × 1024 + 59 =</code> <span class="red">6203</span>.
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">3</span>Sistema Buddy (1 MB = 1024 KB) — Como fazer no teste</h2>
+      <p style="margin:0 0 8px;color:var(--ink-2)"><strong>Regra única:</strong> arredonda sempre o pedido para a potência de 2 acima (<code>64, 128, 256, 512, 1024</code>) e divide ao meio até chegar ao tamanho. Quando um processo sai, <strong>só fundes</strong> se o bloco gémeo (mesmo pai e mesmo tamanho) também estiver livre.</p>
+      <div class="ex">
+        <div class="ex-title">Sequência resolvida (Teste Modelo 24/25)</div>
+        1. P1 (200K → 256K): <code>[P1:256] [Livre:256] [Livre:512]</code><br>
+        2. P2 (140K → 256K): <code>[P1:256] [P2:256] [Livre:512]</code><br>
+        3. P3 (64K → 64K) e P4 (200K → 256K): <code>[P1:256] [P2:256] [P3:64] [L:64] [L:128] [P4:256]</code><br>
+        4. Saem P1 e P2 (256+256 fundem → 512): <code>[Livre:512] [P3:64] [L:64] [L:128] [P4:256]</code><br>
+        5. Entra P5 (65K → 128K) e sai P3 (64+64 fundem → 128): <span class="red"><code>[Livre:512] [Livre:128] [P5:128] [P4:256]</code></span>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">4</span>Fragmentação, Alocação, Memória Virtual &amp; Segurança</h2>
+      <div class="two-col">
+        <div class="qa-box">
+          <div class="q">Memória &amp; Paginação</div>
+          <div class="a">
+            • <strong>Partições Fixas:</strong> frag. <strong>INTERNA</strong>.<br>
+            • <strong>Partições Variáveis:</strong> frag. <strong>EXTERNA</strong> (compactação).<br>
+            • <strong>First-Fit</strong> (1º que cabe) · <strong>Best-Fit</strong> (menor) · <strong>Worst-Fit</strong> (maior).<br>
+            • <strong>Paginação:</strong> elimina frag. <span class="red">EXTERNA</span> (mantém interna na última pág.).<br>
+            • <strong>Page Fault:</strong> <span class="red">degrada muito o desempenho</span> (vai ao disco!).<br>
+            • <strong>Localidade Temporal:</strong> mesmos dados · <strong>Espacial:</strong> endereços próximos.
+          </div>
+        </div>
+        <div class="qa-box">
+          <div class="q">Segurança (SO-T-08)</div>
+          <div class="a">
+            • <strong>CIA:</strong> Confidencialidade, Integridade, Disponibilidade.<br>
+            • <strong>Proteção de Memória:</strong> impede um processo de mexer na memória de outro.<br>
+            • <strong>DAC:</strong> dono escolhe permissões (<code>chmod</code>).<br>
+            • <strong>MAC:</strong> sistema impõe níveis obrigatórios.<br>
+            • <strong>RBAC:</strong> por papéis/funções (Admin, Aluno).<br>
+            • <strong>ABAC:</strong> por atributos (hora, local, recurso).
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================
+       FOLHA 4 — BANQUEIRO, CÓDIGO JAVA DE EXAME & ARMADILHAS V/F
+       =================================================================== -->
+  <section class="sheet" id="f4">
+    <div class="sheet-top">
+      <div class="sheet-kicker">Folha 4 de 4 · Exames &amp; Armadilhas</div>
+      <h1>Algoritmo do Banqueiro, Código Java &amp; Tabela V/F</h1>
+      <div class="sheet-map"><b>Nesta folha:</b> 1. Banqueiro passo a passo · 2. Corrigir código Java de exame · 3. As 10 armadilhas V/F prontas a copiar · 4. Regras de ouro da prova</div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">1</span>Algoritmo do Banqueiro (Evitação de Deadlocks)</h2>
+      <ol class="steps">
+        <li><div><strong>Calcula a tabela <code>Need</code>:</strong> para cada processo faz <code>Need = Max − Alocado</code> (coluna a coluna).</div></li>
+        <li><div><strong>Começa com <code>Work = Disponível</code></strong> e procura um processo que ainda não terminou com <code>Need &lt;= Work</code>.</div></li>
+        <li><div><strong>Se couber:</strong> esse processo termina e devolve o que tinha: <code>Work = Work + Alocado</code>. Repete até acabarem todos (<strong>Estado Seguro</strong>).</div></li>
+      </ol>
+      <div class="ex">
+        <div class="ex-title">Exemplo Oficial Resolvido — Disponível inicial = (2, 3, 1)</div>
+        • <strong>Need:</strong> P0=(4,3,1) · P1=(0,2,1) · P2=(6,0,0) · P3=(1,2,2)<br>
+        • P1 cabe em (2,3,1) → Work = (4,7,2) → P3 cabe → Work = (6,7,2) → P0 cabe → Work = (6,7,4) → P2 cabe → Work = (9,7,6).<br>
+        • <strong>Resposta:</strong> Sequência segura <span class="red"><code>&lt;P1, P3, P0, P2&gt;</code></span> → Sistema em <strong>ESTADO SEGURO</strong>.
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">2</span>Se sair exercício de corrigir código Java (como no Exame 24/25)</h2>
+      <p style="margin:0 0 8px;color:var(--ink-2)"><strong>Procura logo estes 4 bugs:</strong> (1) <code>new Exemplo()</code> dentro do <code>for</code> cria objetos separados (tens de passar o <strong>mesmo</strong> objeto às threads); (2) <code>for(int i=0;…)</code> faz shadowing ao campo <code>this.i</code>; (3) sintaxe <code>this[i]</code> inválida; (4) incremento partilhado sem <code>synchronized</code> nem <code>Semaphore(1)</code>.</p>
+      <pre>class Exemplo implements Runnable {
+  private int contador = 0;
+  public synchronized void incrementar() { contador++; System.out.println(contador); }
+  public void run() { for (int k = 0; k &lt; 20; k++) incrementar(); }
+}
+// Na main: criar 1 SÓ objeto e passar a todas as threads -> new Thread(partilhado).start();</pre>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">3</span>Tabela das 10 Armadilhas de V/F (Prontas a corrigir!)</h2>
+      <table>
+        <tr><th>Se o exame disser…</th><th>V/F</th><th>O que escreves na correção (simples negação = 0 pontos!)</th></tr>
+        <tr><td>"Preemptivo corre o processo até ao fim."</td><td class="red">F</td><td>Isso é <strong>não-preemptivo</strong>. No preemptivo o SO pode suspender/interromper.</td></tr>
+        <tr><td>"Espera circular com várias instâncias = deadlock."</td><td class="red">F</td><td>Com múltiplas instâncias é <strong>necessária mas NÃO suficiente</strong>.</td></tr>
+        <tr><td>"Localidade espacial = acessos próximos no tempo."</td><td class="red">F</td><td>Espacial = endereços <strong>próximos</strong>; Temporal = mesmos dados em breve.</td></tr>
+        <tr><td>"Evitação (avoidance) usa rollback."</td><td class="red">F</td><td>Rollback é <strong>Recuperação (recovery)</strong>; Evitação usa o Banqueiro.</td></tr>
+        <tr><td>"Page faults não degradam desempenho."</td><td class="red">F</td><td><strong>Degradam muito</strong> (suspensão + leitura em disco).</td></tr>
+        <tr><td>"Paginação elimina fragmentação interna."</td><td class="red">F</td><td>Elimina <strong>externa</strong>; mantém <strong>interna</strong> na última página.</td></tr>
+        <tr><td>"Context switching serve para gerir memória."</td><td class="red">F</td><td>Pertence ao <strong>escalonamento de CPU</strong> (guardar/carregar PCB).</td></tr>
+        <tr><td>"SJF é preemptivo e não sofre de starvation."</td><td class="red">F</td><td>SJF é <strong>não-preemptivo</strong> (preemptivo = SRTF) e <strong>pode ter starvation</strong>.</td></tr>
+        <tr><td>"Memória partilhada sincroniza automaticamente."</td><td class="red">F</td><td>A sincronização fica <strong>a cargo do programador</strong>.</td></tr>
+        <tr><td>"Proteção de memória isola processos."</td><td><strong>V</strong></td><td>Verdadeiro — impede acesso a memória não alocada ou de outros processos.</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2 class="sec-title"><span class="sec-num">4</span>Regras de Ouro durante o Teste</h2>
+      <div class="rule-box">
+        <span class="label">Não percas pontos à toa</span>
+        • <strong>Escolha Múltipla desconta 50%</strong> (<code>+1 / −0,5</code> ou <code>+0,5 / −0,25</code>): na dúvida, <strong>deixa em branco!</strong><br>
+        • <strong>Verdadeiro/Falso:</strong> nunca escrevas só "Falso, não é verdade" — reescreve a frase certa.<br>
+        • <strong>MMU:</strong> lembra-te que a tabela começa na <strong>linha 0</strong> e verifica sempre o bit de presença.
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(function(){
+  const btn = document.getElementById("themeBtn");
+  try { if (localStorage.getItem("so_folhas_v2") === "dark") document.body.classList.add("dark"); } catch(_) {}
+  const sync = () => btn.textContent = document.body.classList.contains("dark") ? "Claro" : "Escuro";
+  sync();
+  btn.onclick = () => {
+    document.body.classList.toggle("dark");
+    try { localStorage.setItem("so_folhas_v2", document.body.classList.contains("dark") ? "dark" : "light"); } catch(_) {}
+    sync();
+  };
+})();
+</script>
+</body>
+</html>

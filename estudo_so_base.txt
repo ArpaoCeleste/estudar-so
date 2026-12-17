@@ -1,0 +1,1166 @@
+﻿========================================================================
+BASE DE ESTUDO CONSOLIDADA — SISTEMAS OPERATIVOS (LEI · ESTG / P.PORTO)
+Teste: 18 de Dezembro (com consulta) | Trabalho Prático: Grupo 23
+========================================================================
+
+ÍNDICE DE PARTES:
+  PARTE 1 — Trabalho Prático do Grupo 23 (so_grupo23)       [IDs: G23-001 .. G23-020]
+  PARTE 2 — Matéria Teórica e Prática (SO-T-01..08 + PL)    [IDs: T-001 .. T-020, PL-001 .. PL-009]
+  PARTE 3 — Exames Antigos, Escolhas Múltiplas e Cálculos   [IDs: EX-001 .. EX-011]
+  PARTE 4 — Banco de Perguntas de Teste (67 perguntas)      [IDs: Q-001 .. Q-067]
+
+LEGENDA DE ETIQUETAS:
+  Prioridade: [P1] Essencial (sai sempre / núcleo do trabalho) | [P2] Importante | [P3] Complementar
+  Origem:
+    [OFICIAL]   Slides teóricos, fichas PL, enunciado do TP ou solução oficial de exame
+    [GRUPO23]   Código-fonte real de so_grupo23, so_grupo23_Relatorio.pdf ou README.md
+    [ALUNOS]    Apontamentos/resoluções de alunos em Stuff-LSIRC (validados quando numéricos)
+    [CALCULADO] Resultado recalculado e verificado por script (calculos_verificacao.py)
+    [INFERIDO]  Dedução lógica a partir das fontes (com indicação da base)
+    [GERAL]     Apenas para ligar ideias (nunca usado para números ou regras da UC)
+  [FOLHA]       Cartão incluído na Aba 1 (Folha de Resumo pronta a copiar à mão)
+
+========================================================================
+PARTE 1: TRABALHO PRÁTICO DO GRUPO 23 (so_grupo23)
+========================================================================
+
+### [G23-001] [P1] [arquitetura] [GRUPO23] [FOLHA] Arquitetura, pacotes e fluxo completo de execução
+O sistema implementa o modelo Produtor-Consumidor em Java sem estruturas sincronizadas prontas (`BlockingQueue`), usando apenas `Thread`, `Runnable`, `synchronized`, `wait()`, `notifyAll()` e `Semaphore(1)`.
+Classes e responsabilidades:
+- `model.Task` (`Task.java`): tarefa imutável (`id`, `value`); `process()` devolve `(long) value * value`.
+- `queue.TaskQueue` (`TaskQueue.java`): fila circular limitada (`Task[]`) protegida pelo monitor intrínseco (`this`).
+- `worker.Producer` (`Producer.java`): `Runnable` que gera `Task(val, val)` em `[startValue, endValue]` e regista o total produzido em `SystemStats` no bloco `finally`.
+- `worker.Consumer` (`Consumer.java`): `Runnable` que retira tarefas da fila, calcula o quadrado, acumula contagem e checksum localmente, termina ao receber `POISON_PILL` (`==`) e regista o resumo no `finally`.
+- `stats.SystemStats` (`SystemStats.java`): agrega totais produzidos/processados, distribuição por consumidor, checksum e tempo (`System.nanoTime()`).
+- `demo.RaceConditionDemo` (`RaceConditionDemo.java`): demonstra perda de incrementos em `totalProcessed` sem sincronização e compara `synchronized` vs `Semaphore(1)`.
+- `Main` (`Main.java`): valida limites (`MAX_THREADS=100`, `MAX_TAREFAS=3_000_000`, `MAX_CAPACIDADE=1_000_000`), arranca consumidores, divide intervalos pelos produtores, faz `join()` dos produtores, envia `numConsumidores` poison pills, faz `join()` dos consumidores e imprime o relatório.
+Compilação e execução (`README.md` e Relatório p. 8):
+- Compilar: `javac -d java/bin -sourcepath java/src java/src/Main.java`
+- Modo por omissão (4 cenários + demo): `java -cp java/bin Main`
+- Personalizado: `java -cp java/bin Main <produtores> <consumidores> <totalTarefas> <capacidadeFila> [--verbose]`
+- Apenas demo: `java -cp java/bin demo.RaceConditionDemo [numThreads incrementosPorThread]`
+Folha: 7 classes: Task (imutável, (long)v*v), TaskQueue (array circular + synchronized/wait/notifyAll), Producer/Consumer (Runnable, acumulam local, gravam no finally), SystemStats (totais+checksum+nanoTime), RaceConditionDemo (Sem Sync vs synchronized vs Semaphore(1)), Main (orquestra + POISON_PILL após join produtores).
+Fonte: so_grupo23/java/src/Main.java:L7-L168; so_grupo23/README.md:L1-L55; so_grupo23_Relatorio.pdf, p. 3, 8
+
+### [G23-002] [P1] [codigo] [GRUPO23] Classe model.Task — Imutabilidade e prevenção de overflow
+`Task` tem campos `private final int id` e `private final int value`, sem setters: é imutável, logo thread-safe sem precisar de locks. O cast `(long) value * value` evita overflow de `int` (ex.: `50 000^2 = 2,5 × 10^9 > Integer.MAX_VALUE`).
+```java
+// model/Task.java:L3-L28
+public class Task {
+
+    private final int  id;
+
+    private final int  value;
+
+    public Task(int id, int value){
+
+      this.id = id;
+      this.value = value;
+
+    }
+
+    public int getId() {
+        return id;
+    }
+
+    public int getValue() {
+        return value;
+    }
+
+   public long process() {
+    return (long) value * value;
+    }
+
+}
+```
+Fonte: so_grupo23/java/src/model/Task.java:L3-L28
+
+### [G23-003] [P1] [codigo] [GRUPO23] [FOLHA] Classe queue.TaskQueue — Fila circular com monitor
+`TaskQueue` implementa um buffer circular FIFO sobre `Task[] tarefas` com três ponteiros/contadores (`inicio`, `fim`, `tamanho`) e capacidade fixa `capacidade`. Todos os acessos ao estado interno estão dentro de `put()` e `take()` marcados como `synchronized` (lock sobre `this`).
+```java
+// queue/TaskQueue.java:L5-L52
+public class TaskQueue {
+    private final Task[] tarefas;
+    private final int capacidade;
+    private int inicio;
+    private int fim;
+    private int tamanho;
+
+    public TaskQueue(int capacidade) {
+        if (capacidade <= 0) {
+            throw new IllegalArgumentException("A capacidade tem de ser positiva.");
+        }
+
+        this.capacidade = capacidade;
+        this.tarefas = new Task[capacidade];
+    }
+
+    public synchronized void put(Task t) throws InterruptedException {
+        if (t == null) {
+            throw new IllegalArgumentException("A tarefa nao pode ser nula.");
+        }
+
+        //enquanto a fila estiver cheia, o produtor espera sem gastar cpu
+        while (tamanho == capacidade) {
+            wait();
+        }
+
+        //insere no buffer circular e avisa as outras threads
+        tarefas[fim] = t;
+        fim = (fim + 1) % capacidade;
+        tamanho++;
+        notifyAll();
+    }
+
+    public synchronized Task take() throws InterruptedException {
+        //enquanto a fila estiver vazia, o consumidor fica a espera
+        while (tamanho == 0) {
+            wait();
+        }
+
+        //retira do inicio do buffer circular e liberta a referencia
+        Task tarefa = tarefas[inicio];
+        tarefas[inicio] = null;
+        inicio = (inicio + 1) % capacidade;
+        tamanho--;
+        notifyAll();
+        return tarefa;
+    }
+}
+```
+Exemplo numérico de wrap-around (`capacidade = 3`):
+1) Inicial: `inicio=0, fim=0, tamanho=0`.
+2) `put(T1)`, `put(T2)`, `put(T3)`: `fim = (0+1)%3=1 -> 2 -> 0`, `tamanho=3` (fila cheia; próximo `put` bloqueia em `wait()`).
+3) `take()` -> devolve `T1`, faz `tarefas[0]=null`, `inicio=(0+1)%3=1`, `tamanho=2`, `notifyAll()`.
+4) `put(T4)` -> escreve em `tarefas[0]` (deu a volta!), `fim=(0+1)%3=1`, `tamanho=3`, `notifyAll()`.
+Folha: TaskQueue: array circular Task[] (inicio, fim, tamanho). put: while(tamanho==capacidade) wait(); tarefas[fim]=t; fim=(fim+1)%cap; tamanho++; notifyAll(). take: while(tamanho==0) wait(); t=tarefas[inicio]; tarefas[inicio]=null; inicio=(inicio+1)%cap; tamanho--; notifyAll().
+Fonte: so_grupo23/java/src/queue/TaskQueue.java:L5-L52
+
+### [G23-004] [P1] [decisao] [GRUPO23] [FOLHA] Porquê while (não if) e notifyAll() (não notify()) na TaskQueue
+1) `while` em vez de `if` (`TaskQueue.java:L27, L40`):
+   - Protege contra *spurious wakeups* (falsos despertares da JVM — PL_07 sec. 1.4).
+   - Entre o instante em que a thread acorda e o instante em que readquire o monitor `this`, outra thread pode ter voltado a encher ou esvaziar a fila. Com `if`, avançaria sem revalidar e corromperia o buffer (`tarefas[fim]` sobrescrito ou `take()` a devolver `null`).
+2) `notifyAll()` em vez de `notify()` (`TaskQueue.java:L35, L49`):
+   - Produtores (à espera de espaço) e consumidores (à espera de tarefas) dormem no **mesmo** objeto monitor (`this`).
+   - Com `notify()`, a JVM acorda apenas 1 thread arbitrária: num cenário com fila de capacidade 1 e 2P/2C, um produtor pode acordar outro produtor (que volta a dormir por estar cheia) em vez de um consumidor, perdendo o sinal útil (*lost wakeup*) e causando **deadlock**.
+Folha: while (nunca if): protege contra spurious wakeups e revalida condição ao readquirir lock. notifyAll (nunca notify): produtores e consumidores partilham o mesmo monitor; notify() pode acordar thread da mesma classe -> lost wakeup -> deadlock.
+Fonte: so_grupo23/java/src/queue/TaskQueue.java:L27-L49; so_grupo23_Relatorio.pdf, p. 4; Pratica/PL_07 - Ficha Prática 7.pdf
+
+### [G23-005] [P1] [decisao] [GRUPO23] [FOLHA] Object loitering — tarefas[inicio] = null no take()
+Na linha `TaskQueue.java:L46`, logo após copiar `Task tarefa = tarefas[inicio]`, o método executa `tarefas[inicio] = null`.
+Sem esta linha, a posição já consumida do array continuaria a guardar a referência para o objeto `Task` até que o ponteiro `fim` desse uma volta completa e a sobrescrevesse, impedindo o Garbage Collector de libertar memória (*object loitering*).
+Folha: tarefas[inicio] = null (TaskQueue.java:L46) limpa a referência do array circular após take(), evitando retenção desnecessária de memória (object loitering) no Garbage Collector.
+Fonte: so_grupo23/java/src/queue/TaskQueue.java:L44-L48
+
+### [G23-006] [P1] [codigo] [GRUPO23] Classe worker.Producer — Divisão de intervalos e registo no finally
+Cada produtor recebe um intervalo contíguo `[startValue, endValue]` calculado pela `Main` (`Main.java:L49-L60`), gera `new Task(val, val)` (onde `id == value` para coincidir com `expectedChecksum`), insere na `TaskQueue` e regista `producedCount` em `SystemStats` **uma única vez** no bloco `finally` (reduz contenção no monitor de `SystemStats` e garante registo mesmo em caso de interrupção).
+```java
+// worker/Producer.java:L29-L49
+    @Override
+    public void run() {
+        int producedCount = 0;
+        try {
+            //recebe o intervalo de valores que lhe compete produzir
+            for (int val = startValue; val <= endValue; val++) {
+                //o id e o value sao = (1 ate totalTasks) para dar certo com expectedChecksum
+                Task task = new Task(val, val);
+                
+                //insere na fila, bloqueia automaticamente se estiver cheia
+                queue.put(task);
+                producedCount++;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.err.println("Producer-" + producerId + " foi interrompido.");
+        } finally {
+            //regista o total produzido pela thread nas estatisticas
+            stats.recordProducerSum(producedCount);
+        }
+    }
+```
+Fonte: so_grupo23/java/src/worker/Producer.java:L29-L49; so_grupo23/java/src/Main.java:L49-L60
+
+### [G23-007] [P1] [codigo] [GRUPO23] [FOLHA] Classe worker.Consumer — POISON_PILL e comparação por referência (==)
+`Consumer` define `public static final Task POISON_PILL = new Task(-1, 0)` (`Consumer.java:L9`). No ciclo principal, verifica `if (task == POISON_PILL) break;` (`Consumer.java:L53`).
+Porquê comparação por referência (`==`) em vez de `task.getId() == -1` ou `equals()`?
+- Garante que **apenas** a instância sentinela única encerra o consumidor; se fosse criada uma tarefa normal com `id = -1`, não terminaria o consumidor por engano.
+- Acumula `processedCount` e `partialChecksum` em variáveis locais e chama `stats.recordConsumerSummary(...)` uma única vez no `finally` (`Consumer.java:L79-L81`), evitando disputar o lock de `SystemStats` a cada tarefa.
+```java
+// worker/Consumer.java:L42-L83
+    @Override
+    public void run() {
+        int processedCount = 0;
+        long partialChecksum = 0;
+
+        try {
+            while (true) {
+                //retira uma tarefa da fila (bloqueia automaticamente se estiver vazia)
+                Task task = queue.take();
+
+                //verifica se e o sinal de terminacao (Poison Pill)
+                if (task == POISON_PILL) {
+                    break;
+                }
+
+                //processa a tarefa (calcula o quadrado do valor)
+                long result = task.process();
+
+                if (mostrarResultados) {
+                    System.out.println("[Consumer-" + (consumerIndex + 1) + "] Tarefa #" + task.getId()
+                            + " (valor=" + task.getValue() + ") -> " + result);
+                }
+
+                //acumula os resultados localmente
+                processedCount++;
+                partialChecksum += result;
+
+                //faz apenas se estiverem a correr o teste especifico da Race Condition
+                if (testRaceCondition) {
+                    stats.incrementProcessedUnsafe();
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.err.println("Consumer-" + (consumerIndex + 1) + " foi interrompido.");
+        } finally {
+            //se nao estiver no modo race condition, atualiza tudo de forma segura e sincronizada
+            if (!testRaceCondition) {
+                stats.recordConsumerSummary(consumerIndex, processedCount, partialChecksum);
+            }
+        }
+    }
+```
+Folha: Terminação: Main faz join() de todos os produtores -> envia numConsumidores POISON_PILL na fila FIFO -> Consumer testa (task == POISON_PILL) por referência (evita falso positivo com id=-1) -> grava resumo local em SystemStats no finally.
+Fonte: so_grupo23/java/src/worker/Consumer.java:L9, L42-L83; so_grupo23/java/src/Main.java:L63-L92
+
+### [G23-008] [P1] [codigo] [GRUPO23] Classe stats.SystemStats — Consistência e expectedChecksum
+`SystemStats` protege `totalProduced`, `totalProcessed`, `checksum` e `totalConsumerTasks[]` com métodos `synchronized`. Os métodos `timeStart()`, `timeEnd()` e `getTime()` não precisam de lock porque são invocados apenas pela thread `Main` antes do `start()` e depois do `join()` (*happens-before*).
+`expectedChecksum(int totalTasks)` soma `(long) i * i` de `1` a `totalTasks`.
+- Para `N = 10 000`: `expectedChecksum(10000) = 333 383 335 000` (verificado por script).
+- `MAX_TAREFAS = 3_000_000` (`Main.java:L9`): para `N = 3 000 000`, a soma é `9 000 004 500 000 500 000 < Long.MAX_VALUE (9 223 372 036 854 775 807)`, evitando overflow em `long`.
+- O que `ok` (`SystemStats.java:L91-L93`) **prova**: o número de produzidas e processadas iguala `N` e a soma dos quadrados coincide com o esperado (deteta perdas e duplicações).
+- O que **NÃO prova** sozinho: ordem de consumo (FIFO entre múltiplos consumidores não garante ordem de impressão) nem colisões teóricas se valores fossem alterados de forma compensatória.
+```java
+// stats/SystemStats.java:L33-L102
+    public synchronized void recordProducerSum(int producedCount) {
+        this.totalProduced += producedCount;
+    }
+
+    public synchronized void recordConsumerSummary(int consumerIndex, int processedCount, long partialChecksum) {
+        if (consumerIndex < 0 || consumerIndex >= totalConsumerTasks.length) {
+            throw new IllegalArgumentException("Indice de consumidor invalido: " + consumerIndex);
+        }
+        this.totalProcessed += processedCount;
+        this.totalConsumerTasks[consumerIndex] += processedCount;
+        this.checksum += partialChecksum;
+    }
+
+    public void incrementProcessedUnsafe() {
+        this.totalProcessed++;
+    }
+
+    public synchronized void incrementProcessedSafe() {
+        this.totalProcessed++;
+    }
+
+    public synchronized int getTotalProduced() {
+        return totalProduced;
+    }
+
+    public synchronized int getTotalProcessed() {
+        return totalProcessed;
+    }
+
+    public synchronized int getProcessedByConsumer(int consumerIndex) {
+        if (consumerIndex < 0 || consumerIndex >= totalConsumerTasks.length) {
+            throw new IllegalArgumentException("Indice de consumidor invalido: " + consumerIndex);
+        }
+        return totalConsumerTasks[consumerIndex];
+    }
+
+    public int getNumConsumers() {
+        return totalConsumerTasks.length;
+    }
+
+    public synchronized long getChecksum() {
+        return checksum;
+    }
+
+    //calcula a soma esperada dos quadrados (1^2 + 2^2 + ... + n^2) para validar no fim
+    public static long expectedChecksum(int totalTasks) {
+        if (totalTasks < 0) {
+            throw new IllegalArgumentException("O total de tarefas nao pode ser negativo.");
+        }
+        long sum = 0;
+        for (int i = 1; i <= totalTasks; i++) {
+            sum += (long) i * i;
+        }
+        return sum;
+    }
+
+    //mostra o resumo final das tarefas e do tempo de execucao
+    public synchronized void printReport(String title, int expectedTasks) {
+        boolean ok = (totalProduced == expectedTasks)
+                && (totalProcessed == expectedTasks)
+                && (checksum == expectedChecksum(expectedTasks));
+        System.out.println("=== " + title + " ===");
+        System.out.println("Produzidas: " + totalProduced + " / " + expectedTasks);
+        System.out.println("Processadas: " + totalProcessed + " / " + expectedTasks);
+        for (int i = 0; i < totalConsumerTasks.length; i++) {
+            System.out.println("  Consumer-" + (i + 1) + ": " + totalConsumerTasks[i]);
+        }
+        System.out.println("Consistente: " + ok);
+        System.out.printf("Tempo: %.3f ms%n", getTime());
+    }
+```
+Fonte: so_grupo23/java/src/stats/SystemStats.java:L33-L102; so_grupo23/java/src/Main.java:L9
+
+### [G23-009] [P1] [codigo] [GRUPO23] [FOLHA] Classe demo.RaceConditionDemo — Sem Sync vs synchronized vs Semaphore(1)
+Executa 4 threads × 250 000 incrementos = 1 000 000 sobre `totalProcessed`:
+1) **Teste 1 (Sem sincronização):** `UnsafeIncrementWorker` chama `stats.incrementProcessedUnsafe()` (`totalProcessed++`). Como `++` não é atómico (leitura -> soma -> escrita), várias threads leem o mesmo valor e sobrescrevem-se.
+2) **Teste 2 (`synchronized`):** `SynchronizedIncrementWorker` chama `stats.incrementProcessedSafe()` (monitor intrínseco de `SystemStats`).
+3) **Teste 3 (`Semaphore(1)`):** `SemaphoreIncrementWorker` adquire `mutex.acquire()` (`RaceConditionDemo.java:L62`), chama `incrementProcessedUnsafe()` e liberta **sempre** no bloco `finally` (`mutex.release()` em L70) para não bloquear permanentemente se ocorrer exceção.
+```java
+// demo/RaceConditionDemo.java:L47-L74
+    private static class SemaphoreIncrementWorker implements Runnable {
+        private final SystemStats stats;
+        private final int increments;
+        private final Semaphore mutex;
+
+        public SemaphoreIncrementWorker(SystemStats stats, int increments, Semaphore mutex) {
+            this.stats = stats;
+            this.increments = increments;
+            this.mutex = mutex;
+        }
+
+        @Override
+        public void run() {
+            for (int i = 0; i < increments; i++) {
+                try {
+                    mutex.acquire();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                try {
+                    stats.incrementProcessedUnsafe();
+                } finally {
+                    mutex.release();
+                }
+            }
+        }
+    }
+```
+Folha: RaceConditionDemo (4T x 250k = 1M): totalProcessed++ não é atómico (read-modify-write). Sem sync: 435 792 (564 208 perdidos, 15,860 ms). synchronized: 1M (0 perdidos, 30,352 ms). Semaphore(1) com release() no finally: 1M (0 perdidos, 17,623 ms).
+Fonte: so_grupo23/java/src/demo/RaceConditionDemo.java:L9-L135; so_grupo23_Relatorio.pdf, p. 5 (Tabela 2)
+
+### [G23-010] [P1] [resultado] [GRUPO23] Resultados oficiais do Relatório (Tabela 2 e Tabela 3) vs Execução de confirmação
+**Tabela 2 — RaceConditionDemo (4 threads × 250 000 = 1 000 000):**
+| Mecanismo | Relatório (Oficial) — Obtido | Relatório — Tempo | Confirmação SCRATCH — Obtido | Confirmação — Tempo |
+|---|---|---|---|---|
+| Sem sincronização | 435 792 (564 208 perdidos, false) | 15,860 ms | 482 970 (517 030 perdidos, false) | 15,191 ms |
+| `synchronized` | 1 000 000 (0 perdidos, true) | 30,352 ms | 1 000 000 (0 perdidos, true) | 26,169 ms |
+| `Semaphore(1)` | 1 000 000 (0 perdidos, true) | 17,623 ms | 1 000 000 (0 perdidos, true) | 21,488 ms |
+
+**Tabela 3 — Quatro cenários obrigatórios (10 000 tarefas, fila = 20, OpenJDK 22.0.2 Windows):**
+| Cenário | Relatório — Distribuição | Relatório — Tempo | Confirmação SCRATCH — Distribuição | Confirmação — Tempo | Consistente |
+|---|---|---|---|---|---|
+| 1 (1P / 1C) | C1: 10 000 | 13,594 ms | C1: 10 000 | 17,392 ms | true |
+| 2 (2P / 1C) | C1: 10 000 | 5,231 ms | C1: 10 000 | 6,484 ms | true |
+| 3 (1P / 2C) | C1: 4842 / C2: 5158 | 4,691 ms | C1: 5183 / C2: 4817 | 7,795 ms | true |
+| 4 (2P / 2C) | C1: 5042 / C2: 4958 | 7,015 ms | C1: 4849 / C2: 5151 | 12,406 ms | true |
+
+**Explicação crítica (Relatório p. 7):**
+- De 1P/1C (13,594 ms) para 2P/1C (5,231 ms) e 1P/2C (4,691 ms) o tempo cai graças ao paralelismo (e aquecimento JIT da JVM entre cenários).
+- Em 2P/2C (7,015 ms) o tempo **aumenta** face a 1P/2C porque o trabalho de cada tarefa (`value * value`) dura apenas nanossegundos; com 4 threads a disputar o único monitor da `TaskQueue` (capacidade 20), o overhead de contenção de lock e trocas de contexto supera o ganho de paralelismo.
+Fonte: so_grupo23_Relatorio.pdf, p. 5-7 (Tabelas 2 e 3); SCRATCH/estudo/logs/run_g23_default.log
+
+### [G23-011] [P1] [decisao] [INFERIDO] [FOLHA] Prevenção de Deadlock (Matriz de Guardas + Tabela de Locks) e Limitações Reais
+**Argumento de ausência de deadlock (inferido a partir de `CODE_MAP.md`):**
+- Existem apenas 2 locks independentes durante o processamento: o monitor de `TaskQueue` (`this`) e o monitor de `SystemStats` (`this`).
+- Nenhuma thread adquire `SystemStats` enquanto retém `TaskQueue` (nem vice-versa). Os produtores/consumidores só acedem a `SystemStats` no bloco `finally`, já fora de `put()`/`take()`.
+- Assim, quebram-se simultaneamente as condições de **Retenção e Espera** (*hold and wait*) e **Espera Circular** de Coffman.
+- Na fila, `while` + `notifyAll()` impedem bloqueio eterno por sinal perdido, e a `Main` só envia as `numConsumidores` `POISON_PILL` depois de `produtores[i].join()`.
+**Limitações reais do código (para responder a perguntas difíceis na defesa):**
+1) `Main.java:L95-L102`: se a thread `Main` for interrompida durante o `join()` dos consumidores, restaura `Thread.currentThread().interrupt()` mas não interrompe os consumidores restantes nem sai do ciclo (ao contrário do `join()` dos produtores em L63-L77).
+2) `Consumer.java:L23-L28`: existe um construtor com `boolean testRaceCondition` que nunca é ativado pela `Main` (passa sempre `false` em L43), pois a demo corre em `RaceConditionDemo`.
+3) Como `TaskQueue` usa um único monitor para `put` e `take`, o `notifyAll()` acorda todas as threads (incluindo as que não podem avançar), gerando contenção sob cargas muito curtas (visível no Cenário 4).
+Folha: Sem deadlock: nunca há locks aninhados (TaskQueue e SystemStats nunca são retidos em simultâneo -> quebra Retenção e Espera + Espera Circular). Limitação honesta: Main.java:L95-L102 não interrompe os restantes consumidores se Main for interrompida no join() final.
+Fonte: so_grupo23/java/src/Main.java:L63-L102; TaskQueue.java:L21-L51; Consumer.java:L23-L82; SystemStats.java:L33-L44
+
+### [G23-012] [P1] [e-se] [GRUPO23] 12 Cenários "E se...?" sobre o código do Grupo 23
+1. **E se removermos `synchronized` de `put()`/`take()` (`TaskQueue.java:L21, L38`)?** -> Race condition em `inicio`, `fim`, `tamanho` e `tarefas[]` (tarefas perdidas/sobrescritas) E `IllegalMonitorStateException` imediata ao chamar `wait()`/`notifyAll()`.
+2. **E se trocarmos `while` por `if` em `TaskQueue.java:L27, L40`?** -> Com spurious wakeup ou outra thread a alterar a fila antes de readquirir o lock, `put()` sobrescreve uma tarefa não consumida ou `take()` devolve `null` (causando `NullPointerException` no `Consumer`).
+3. **E se trocarmos `notifyAll()` por `notify()` em `TaskQueue.java:L35, L49`?** -> Produtores e consumidores partilham o monitor `this`. Um produtor pode acordar outro produtor em vez de um consumidor -> sinal útil perdido -> deadlock permanente.
+4. **E se enviarmos `POISON_PILL` antes de `produtores[i].join()` (`Main.java:L63-L83`)?** -> Os consumidores podem apanhar as pills e terminar cedo; a fila enche e os produtores ficam bloqueados para sempre em `wait()` (deadlock!).
+5. **E se enviarmos `numConsumidores - 1` poison pills (`Main.java:L80`)?** -> 1 consumidor fica bloqueado para sempre em `queue.take()` (`tamanho == 0`), impedindo `consumidores[i].join()` de terminar.
+6. **E se enviarmos `numConsumidores + 1` poison pills?** -> Os consumidores terminam todos e sobra 1 pill na fila (não bloqueia, a menos que a fila encha e não haja ninguém a consumir a pill extra -> deadlock na `Main` em `queue.put`).
+7. **E se compararmos `task.getId() == -1` em vez de `task == POISON_PILL` (`Consumer.java:L53`)?** -> Qualquer tarefa normal com `id = -1` mataria o consumidor prematuramente.
+8. **E se removermos `tarefas[inicio] = null` (`TaskQueue.java:L46`)?** -> O algoritmo continua funcional, mas ocorre *object loitering* (referências retidas no array impedem GC).
+9. **E se usarmos `capacidadeFila = 1` com 1P/1C ou 2P/2C?** -> Funciona sem deadlock (alternância estrita produtor/consumidor), mas com muito mais bloqueios/despertares e tempo maior.
+10. **E se removermos `finally` no `SemaphoreIncrementWorker` (`RaceConditionDemo.java:L69-L71`)?** -> Se ocorrer qualquer exceção na secção crítica, `mutex.release()` nunca corre e todas as outras threads ficam bloqueadas para sempre em `mutex.acquire()`.
+11. **E se usarmos `int` em vez de `long` em `Task.process()` (`Task.java:L24-L26`)?** -> Para `value > 46 340` (`46 341^2 > 2^31 - 1`), ocorre overflow silencioso para valores negativos e `expectedChecksum` falha.
+12. **E se chamarmos `consumidores[i].run()` em vez de `.start()` (`Main.java:L45`)?** -> O primeiro consumidor entra no `while(true)` dentro da thread `Main` e bloqueia em `queue.take()` antes de qualquer produtor arrancar -> deadlock imediato!
+Fonte: so_grupo23/java/src/ (TaskQueue.java, Main.java, Consumer.java, RaceConditionDemo.java, Task.java)
+
+### [G23-013] [P2] [arquitetura] [GRUPO23] Discrepâncias verificadas entre Código, Relatório e README
+- **Comandos de compilação e execução:** 100% consistentes entre `README.md`, `so_grupo23_Relatorio.pdf` (p. 8) e `Main.mostrarAjuda()` (`Main.java:L110-L114`).
+- **Compilação verificada:** `javac -encoding UTF-8 -d SCRATCH\estudouild` compilou os 7 ficheiros `.java` com `exit code = 0` e zero warnings.
+- **Código presente mas não usado pela `Main`:** `Consumer` tem construtor com `boolean testRaceCondition` (`Consumer.java:L23-L28`) não mencionado no relatório; a `Main` passa sempre `false`.
+- **Pasta `so-tp`:** não existe em `SO` (apenas `so_grupo23` e `Trabalho-Pratico-So-SOLO`).
+Fonte: so_grupo23/README.md; so_grupo23/so_grupo23_Relatorio.pdf; so_grupo23/java/src/Main.java:L43, L110-L114
+
+========================================================================
+PARTE 2: MATÉRIA TEÓRICA E PRÁTICA (SO-T-01..08 + PL_01..PL_09)
+========================================================================
+
+### [T-001] [P2] [conceito] [OFICIAL] Papel do Sistema Operativo e Modos de Execução
+O SO atua como gestor de recursos (CPU, memória, E/S) e máquina estendida (abstrai o hardware através de chamadas ao sistema / *system calls*).
+- **Modo Utilizador (User Mode):** acesso restrito; instruções privilegiadas geram exceção/trap.
+- **Modo Kernel (Supervisor Mode):** acesso total ao hardware (E/S direto, tabelas de páginas, desativar interrupções). A transição User -> Kernel ocorre via *system calls* ou interrupções.
+- Programas como *web browsers* ou clientes de e-mail são **aplicações de utilizador**, não programas de sistema do núcleo (ver Exame 24/25 Q.II).
+Fonte: Teorica/SO-T-01-Introducao_.pdf, slides 1-28; Stuff-LSIRC/.../SO EXAME.pdf, p. 1
+
+### [T-002] [P1] [conceito] [OFICIAL] [FOLHA] Processos vs Threads e Troca de Contexto (PCB)
+- **Processo:** programa em execução com o seu próprio espaço de endereçamento isolado (código, dados, heap, pilha) e descritor **PCB** (*Process Control Block*: PID, estado, PC, registos, tabela de páginas, ficheiros abertos).
+- **Thread:** unidade básica de utilização da CPU dentro de um processo. Partilha código, dados/heap e ficheiros abertos com as outras threads do mesmo processo, mas possui **pilha (stack), registos e Program Counter próprios**.
+- **Troca de Contexto (Context Switch):** guardar o estado da thread/processo atual no PCB/TCB e carregar o estado do próximo. É puro overhead (sem trabalho útil); trocar threads do mesmo processo é muito mais leve do que trocar processos (não troca espaço de endereçamento/MMU).
+Folha: Processo = memória isolada + PCB. Thread = partilha heap/código/ficheiros; tem stack + PC + registos próprios. Context Switch = guardar/carregar PCB (overhead puro; pertence ao escalonamento de CPU, NÃO à gestão de memória).
+Fonte: Teorica/SO-T-02-Processos_old.pdf; Pratica/Processos-Threads-SO-RMO.pdf
+
+### [T-003] [P1] [tabela] [OFICIAL] [FOLHA] Os 6 Estados de uma Thread em Java e Regras Base
+| Estado Java | Quando ocorre |
+|---|---|
+| `NEW` | Objeto `Thread` criado, ainda sem chamar `start()`. |
+| `RUNNABLE` | Após `start()`. A JVM não distingue "Pronta" de "Em Execução". |
+| `BLOCKED` | À espera de adquirir um lock intrínseco (`synchronized`). |
+| `WAITING` | À espera indefinida: `wait()`, `join()` sem tempo. |
+| `TIMED_WAITING` | À espera temporizada: `sleep(ms)`, `wait(ms)`, `join(ms)`. |
+| `TERMINATED` | O método `run()` terminou (normalmente ou por exceção). |
+Regras críticas:
+- `start()` cria nova thread e chama `run()`; chamar `run()` diretamente executa na thread atual (sequencial).
+- `implements Runnable` é preferível a `extends Thread` (Java não suporta herança múltipla e separa tarefa do mecanismo de execução).
+- `wait()`, `notify()` e `notifyAll()` só podem ser chamados dentro de `synchronized` sobre o mesmo objeto (caso contrário: `IllegalMonitorStateException`).
+Folha: 6 estados Java: NEW -> RUNNABLE (após start) <-> BLOCKED (lock synchronized) / WAITING (wait, join) / TIMED_WAITING (sleep, join(ms)) -> TERMINATED. start() cria thread; run() corre na atual. wait/notifyAll exigem synchronized (senão IllegalMonitorStateException).
+Fonte: Pratica/PL_04.pdf; Pratica/PL_07 - Ficha Prática 7.pdf; Pratica/Processos-Threads-SO-RMO.pdf
+
+### [T-004] [P1] [formula] [OFICIAL] [FOLHA] Escalonamento de CPU — Fórmulas e Algoritmos
+Métricas oficiais (slides `SO-T-02` e `T-Exercícios de Algoritmos de Escalonamento.pdf` p. 2):
+- **Turnaround (Tempo de vida / retorno):** `T_termino - T_chegada`
+- **Waiting Time (Tempo de espera):** `Turnaround - Duracao (Burst)`
+- **Response Time (Tempo de resposta):** `T_primeiro_inicio - T_chegada`
+- **Throughput (Rendimento):** processos concluídos por unidade de tempo.
+
+| Algoritmo | Preemptivo? | Característica / Problema principal |
+|---|---|---|
+| **FCFS** | Não | Simples (FIFO), mas sofre de **efeito comboio** (*convoy effect*). |
+| **SJF** | Não | Ótimo em tempo médio de espera; exige estimar burst; risco de *starvation*. |
+| **SRTF** | Sim | Versão preemptiva do SJF (menor tempo restante); ótimo em espera média. |
+| **Prioridades** | Ambos | Processos de baixa prioridade podem sofrer **starvation** -> solução: **Aging**. |
+| **Round-Robin (RR)** | Sim (quantum `q`) | Justo para sistemas interativos. `q` muito grande -> degenera em FCFS; `q` muito pequeno -> excesso de *context switches*. |
+Folha: Turnaround = T_fim - T_chegada. Espera = Turnaround - Duração. FCFS (não-preemptivo, comboio) | SJF (não-preemptivo, ótimo) | SRTF (preemptivo, menor restante) | Prioridades (starvation -> Aging) | RR (quantum q: grande=FCFS, pequeno=muito context switch).
+Fonte: Teorica/SO-T-02-Processos_old.pdf; Stuff-LSIRC/.../T-Exercícios de Algoritmos de Escalonamento.pdf, p. 2
+
+### [T-005] [P2] [conceito] [OFICIAL] Comunicação entre Processos (IPC)
+Dois modelos fundamentais:
+1) **Memória Partilhada (Shared Memory):** processos mapeiam uma zona comum de RAM; muito rápida após criação, mas a sincronização fica a cargo do programador.
+2) **Passagem de Mensagens (Message Passing):** `send()` / `receive()` geridos pelo kernel (pipes anónimos, *named pipes*/FIFOs, filas de mensagens, sockets). Mais simples de sincronizar (sem conflitos diretos de memória), mas maior overhead de chamadas ao sistema e cópia de dados.
+Fonte: Teorica/SO-T-03-ComunicacaoProcesso.pdf, slides 1-62
+
+### [T-006] [P1] [conceito] [OFICIAL] [FOLHA] Secção Crítica, Race Condition e Condições de Boa Solução
+- **Race Condition (Situação de Competição):** o resultado final depende da ordem/intercalação não-determinística com que múltiplas threads acedem e modificam dados partilhados (ex.: `count++` = ler + somar + escrever).
+- **Secção Crítica:** bloco de código que acede a recursos partilhados mutáveis.
+- **3 requisitos de uma solução correta para a Secção Crítica:**
+  1) **Exclusão Mútua:** no máximo uma thread na secção crítica em cada instante.
+  2) **Progresso:** se ninguém está na secção crítica e há interessados, a decisão de quem entra não pode ser adiada indefinidamente por threads fora dela.
+  3) **Espera Limitada (Bounded Waiting):** existe um limite de vezes que outras threads podem entrar após uma thread pedir acesso (evita *starvation*).
+- **Espera Ativa (Busy Waiting / Spinlock):** ciclo `while (lock);` desperdiça CPU. `wait()` e `Semaphore.acquire()` suspendem a thread sem gastar CPU.
+Folha: Race Condition = resultado depende do escalonamento (ex: count++). 3 requisitos Secção Crítica: Exclusão Mútua, Progresso, Espera Limitada. Evitar busy waiting usando wait()/Semaphore (suspende sem gastar CPU).
+Fonte: Teorica/SO-T-04-SincronizacaoProcesso.pdf, slides 1-47
+
+### [T-007] [P1] [tabela] [OFICIAL] [FOLHA] Semáforos vs Monitores (Java)
+| Aspeto | Monitor (`synchronized` + `wait`/`notifyAll`) | Semáforo (`java.util.concurrent.Semaphore`) |
+|---|---|---|
+| Conceito | Construção de alto nível associada a cada objeto em Java. | Contador inteiro não-negativo acedido via `acquire()` (P/wait) e `release()` (V/signal). |
+| Exclusão mútua | Automática ao entrar/sair do bloco/método `synchronized`. | Manual: `Semaphore(1)` (binário); exige `release()` em bloco `finally`! |
+| Controlo de N recursos | Não direto (requer contador + `while` + `wait`). | Nativo: `Semaphore(N)` permite até `N` threads em simultâneo. |
+| Risco típico | Esquecer `while` ou usar `notify()` com waiters mistos. | Esquecer `release()` (ou exceção sem `finally`) -> bloqueio permanente. |
+Folha: Monitor (synchronized/wait/notifyAll): lock implícito por objeto, liberta auto. Semaphore(N): contador de permissões via acquire()/release(); binário = Semaphore(1); usar SEMPRE release() dentro de finally.
+Fonte: Teorica/SO-T-04-SincronizacaoProcesso.pdf; Pratica/PL_07 - Ficha Prática 7.pdf; Pratica/PL_08.pdf
+
+### [T-008] [P1] [conceito] [OFICIAL] [FOLHA] Deadlock — 4 Condições de Coffman e 4 Estratégias
+Um deadlock ocorre **apenas** se se verificarem em simultâneo as **4 condições de Coffman**:
+1) **Exclusão Mútua:** pelo menos um recurso não é partilhável.
+2) **Retenção e Espera (Hold and Wait):** uma thread retém ≥1 recurso enquanto espera por outro.
+3) **Não Preempção:** recursos não podem ser retirados à força; só libertados voluntariamente.
+4) **Espera Circular:** existe um ciclo `T1 -> T2 -> ... -> Tn -> T1` de threads à espera de recursos retidos pela seguinte.
+Nota crítica de exame: em recursos com **múltiplas instâncias**, espera circular é condição **necessária mas NÃO suficiente** para deadlock!
+
+**4 Estratégias face a Deadlocks:**
+1) **Ignorar (Avestruz):** assumir que é raro (ex.: muitos SOs de uso geral).
+2) **Prevenção (Prevention):** garantir estruturalmente que ≥1 condição de Coffman nunca ocorre (ex.: ordenar aquisição de locks quebra espera circular).
+3) **Evitação (Avoidance):** decidir dinamicamente se um pedido mantém o sistema em **estado seguro** -> **Algoritmo do Banqueiro** (`Need = Max - Alocado`).
+4) **Deteção e Recuperação (Detection & Recovery):** permitir que ocorra, detetar ciclos no grafo e recuperar (terminar processos ou fazer **rollback**/preempção de recursos).
+- **Starvation (Míngua):** processo espera indefinidamente sem haver ciclo (ex.: prioridades baixas) -> solução: **Aging** (aumentar prioridade com o tempo de espera).
+Folha: 4 Coffman: Exclusão Mútua, Retenção e Espera, Não Preempção, Espera Circular (múltiplas instâncias: necessária mas NÃO suficiente). Estratégias: Ignorar | Prevenção (quebrar 1) | Evitação (Banqueiro: Need=Max-Aloc) | Deteção+Recuperação (rollback!). Starvation -> Aging.
+Fonte: Teorica/SO-T-05-Deadlocks.pdf, slides 1-35; Pratica/PL_09.pdf
+
+### [T-009] [P1] [conceito] [OFICIAL] [FOLHA] Gestão de Memória — Alocação Contígua, Fragmentação e Buddy System
+- **Partições Fixas:** simples, mas causam **fragmentação interna** (espaço desperdiçado dentro da partição alocada ao processo).
+- **Partições Variáveis:** ajustam-se ao processo, mas ao entrar/sair processos criam **fragmentação externa** (buracos livres espalhados insuficientes para um pedido contíguo -> mitigação: **compactação**).
+- **Algoritmos de alocação:**
+  - **First-Fit:** primeiro buraco livre onde cabe (rápido).
+  - **Best-Fit:** menor buraco onde cabe (deixa buracos minúsculos inutilizáveis).
+  - **Worst-Fit:** maior buraco livre (tenta deixar sobra reaproveitável).
+- **Sistema Buddy:** divide a memória em blocos de potência de 2 (`2^k`). Cada pedido é arredondado para a potência de 2 imediatamente superior (gera fragmentação interna). Ao libertar, se o bloco gémeo (*buddy*) do mesmo tamanho também estiver livre, fundem-se (*merge*) num bloco `2^(k+1)`.
+Folha: Fixas -> frag. INTERNA. Variáveis -> frag. EXTERNA (compactação). First-Fit (1º que cabe), Best-Fit (menor que cabe), Worst-Fit (maior livre). Buddy: potências de 2 (64,128,256,512,1024); funde gémeos livres ao libertar.
+Fonte: Teorica/SO-T-06-GestaoMemoria.pdf, slides 1-44
+
+### [T-010] [P1] [conceito] [OFICIAL] [FOLHA] Paginação, MMU, Memória Virtual e Localidade
+- **Paginação:** divide a memória lógica em **Páginas** e a física em **Frames (molduras)** de igual tamanho (`2^P`). A **MMU** (*Memory Management Unit*) traduz endereço lógico `(página, offset)` em físico `(frame, offset)` usando a **Tabela de Páginas** (com bit de presença/validade `1`/`0`).
+  - **Elimina a fragmentação externa**, mas mantém **fragmentação interna** na última página de cada processo!
+- **Memória Virtual (Demand Paging):** permite executar programas maiores que a RAM carregando páginas do disco apenas quando acedidas.
+- **Page Fault (Falta de Página):** ocorre quando o bit de presença é `0`. **Degrada significativamente o desempenho**, pois gera uma exceção para o SO suspender o processo, ler a página do disco (swap, ordens de grandeza mais lento que RAM), atualizar a tabela de páginas e retomar a instrução.
+- **Princípio da Localidade de Referência:**
+  - **Temporal:** tendência de aceder novamente, num futuro próximo, aos **mesmos** dados/instruções (ex.: ciclos).
+  - **Espacial:** tendência de aceder a posições de memória **próximas** da acabada de aceder (ex.: arrays sequenciais).
+- **Substituição de páginas (quando RAM está cheia):** FIFO (sofre anomalia de Belady), Ótimo (teórico), **LRU** (*Least Recently Used*, explora localidade temporal).
+Folha: Paginação: Páginas (lógica) <-> Frames (física) via MMU + Tabela de Páginas. Elimina frag. EXTERNA (mantém INTERNA na última página). Page Fault (bit=0) = vai ao disco -> degrada desempenho! Localidade Temporal = mesmos dados; Espacial = endereços próximos.
+Fonte: Teorica/SO-T-06-GestaoMemoria.pdf; Teorica/SO-T-07-MemoriaVirtual.pdf, slides 1-20
+
+### [T-011] [P1] [conceito] [OFICIAL] [FOLHA] Princípios de Segurança em SO (CIA e Controlo de Acesso)
+- **Tríade CIA:** **Confidencialidade** (só autorizados leem), **Integridade** (dados não alterados indevidamente), **Disponibilidade** (sistema acessível quando necessário).
+- **Proteção de memória:** impede que um processo aceda a memória não alocada ou ao espaço de outro processo (isolamento entre processos).
+- **Modelos de Controlo de Acesso:**
+  - **DAC** (*Discretionary*): o proprietário do recurso define permissões (ex.: `chmod rwx` em Linux).
+  - **MAC** (*Mandatory*): política central imposta pelo sistema (níveis de classificação/etiquetas; o utilizador não pode relaxar).
+  - **RBAC** (*Role-Based*): permissões atribuídas a papéis/funções (ex.: Admin, Docente, Aluno).
+  - **ABAC** (*Attribute-Based*): decisões dinâmicas baseadas em atributos (utilizador, recurso, hora, localização).
+Folha: Segurança: CIA (Confidencialidade, Integridade, Disponibilidade). Proteção de memória isola processos. Acesso: DAC (dono decide, chmod) | MAC (sistema impõe níveis) | RBAC (papéis) | ABAC (atributos: hora, local, tipo).
+Fonte: Teorica/SO-T-08-Princípios de Segurança.pdf, slides 1-32
+
+### [PL-001] [P2] [conceito] [OFICIAL] Resumo das Fichas Práticas (PL_01 a PL_09)
+- **PL_01 a PL_03:** Conceitos de processos, criação/gestão em ambiente Linux/SO, escalonamento e estados.
+- **PL_04 & Ficha Prática 4:** Criação de threads em Java (`extends Thread` vs `implements Runnable`), `start()` vs `run()`, `join()`, `sleep()`, nomeação (`Thread(runnable, nome)`) e estados das threads.
+- **Ficha Prática 5:** Concorrência entre threads, demonstração prática de *race condition* sobre variáveis partilhadas (incrementos perdidos).
+- **PL_06:** Exclusão mútua com `synchronized` (métodos e blocos sincronizados sobre monitor).
+- **PL_07:** Coordenação Produtor-Consumidor com monitores (`synchronized`, `wait()`, `notifyAll()`) e a regra obrigatória de usar `while` à volta de `wait()` contra *spurious wakeups* (sec. 1.4).
+- **PL_08:** Semáforos em Java (`java.util.concurrent.Semaphore`), `acquire()` e `release()` em `finally`, semáforo binário (`Semaphore(1)`) e contador (`Semaphore(N)`).
+- **PL_09:** Análise de Deadlock e Starvation (incluindo exercício de custo/benefício de deteção de deadlock vs impacto de +20% no tempo de resposta e impossibilidade de detetar starvation de forma exata -> mitigação com *Aging* ou FIFO).
+Fonte: Pratica/PL_01 .. PL_09; Pratica/Ficha Prática 4 - SO-RMS.pdf; Pratica/Ficha Prática 5 - Concorrência entre Threads.pdf
+
+========================================================================
+PARTE 3: EXAMES ANTIGOS, ESCOLHAS MÚLTIPLAS, V/F E CÁLCULOS RESOLVIDOS
+========================================================================
+
+### [EX-001] [P1] [tabela] [OFICIAL] [FOLHA] Quadro dos Exames da ESTG — Estrutura, Cotações e Penalizações
+| Exame / Documento | Duração | Consulta | Penalização MC | Regra V/F |
+|---|---|---|---|---|
+| `SO_Teste_Modelo.pdf` (2024/2025) | 2h10m | Consulta de documentação própria | `+1,0` certa / `-0,5` errada | N/A (perguntas abertas + cálculos) |
+| `Exame_EN_SO_24_25.pdf` (2024/2025) | — | Consulta de documentação própria | `+0,5` certa / `-0,25` errada | N/A (MC + cálculos + Java Parte II) |
+| `Exame_EN_Parte1_SO_22_23.pdf` (2022/2023) | — | Consulta de documentação própria | `+0,5` certa / `-0,25` errada | Correção obrigatória; simples negação = 0 |
+| `Exame_EN_SO_16_17.pdf` (2016/2017) | 2h15m | NÃO ENCONTRADO no cabeçalho | N/A | Correção obrigatória; simples negação = 0 |
+Nota prática: o desconto nas escolhas múltiplas é sempre **50% do valor da pergunta** (`+1/-0,5` ou `+0,5/-0,25`). Não arrisques ao calhas! Em V/F, nunca respondas apenas "Falso, não é verdade": reescreve a afirmação de forma tecnicamente correta.
+Folha: Exames ESTG: consulta própria (confirmar limite de folhas!). Escolha múltipla tem desconto de 50% (+1/-0,5 ou +0,5/-0,25) -> não chutar! V/F falso EXIGE reescrever afirmação correta (simples negação = 0 pontos).
+Fonte: Stuff-LSIRC/.../SO_Teste_Modelo.pdf, p. 1; Exame_EN_SO_24_25.pdf; Exame_EN_Parte1_SO_22_23.pdf; Exame_EN_SO_16_17.pdf, p. 1
+
+### [EX-002] [P1] [tabela] [CALCULADO] Mapa de Frequência dos Temas (Top 10 Prioridades de Estudo)
+Contagem real nos 4 exames/testes analisados (`Teste Modelo 24/25`, `Exame EN 24/25`, `Exame EN 22/23`, `Exame EN 16/17`) + fichas de exercícios:
+1. **Escalonamento de CPU (SRTF, RR, SJF, FCFS — Gantt, Turnaround, Espera):** 4/4 exames (100%) — P1
+2. **Tradução MMU (Endereço Virtual -> Físico / Físico -> Lógico):** 3/4 exames (75%) — P1
+3. **Alocação de Memória (Sistema Buddy e/ou Best-Fit / Worst-Fit):** 3/4 exames (75%) — P1
+4. **Verdadeiro/Falso com correção (Preempção, Espera Circular, Rollback, Localidade, Paginação):** 3/4 exames + `ESCOLHAS MULTIPLAS.pdf` — P1
+5. **Bits de Endereço Lógico vs Físico (Paginação):** 2/4 exames + `ESCOLHAS MULTIPLAS.pdf` — P1
+6. **Java Concorrente (Secção Crítica, `synchronized`, `wait`/`notifyAll`, Semáforo vs Monitor, Deadlock):** Exame 24/25 Parte II + Trabalho Grupo 23 — P1
+7. **Algoritmo do Banqueiro (`Need = Max - Aloc`, sequência segura):** Exame 22/23 + Exame 24/25 Q.VII + ficha oficial — P1
+8. **Page Faults e Desempenho da Memória Virtual:** Teste Modelo 24/25 + Ficha 2025/2026 — P1
+9. **Segurança e Proteção de Memória (Modo Utilizador vs Kernel):** Teste Modelo 24/25 + Exame 24/25 — P1
+10. **Conceitos base de SO e Concorrência (web browser/email, dispositivos móveis):** Exame 24/25 Q.II & Q.III — P2
+Fonte: Contagem direta em Stuff-LSIRC/.../RESUMOS SO/ (4 exames + fichas oficiais)
+
+### [EX-003] [P1] [formula] [CALCULADO] [FOLHA] Fórmula de Bits de Endereço Lógico vs Físico (Sai em MC!)
+Fórmulas:
+- `Bits Endereço Lógico = log2(N_páginas) + log2(Tamanho_página)`
+- `Bits Endereço Físico = log2(N_frames)  + log2(Tamanho_página)`
+Exemplo real (`Exame EN 24/25 Q.I.IV` e `SO EXAME.pdf` p. 1 — **CONFIRMADO por script**):
+- Sistema com **64 páginas** de **1024 bits** cada e memória física de **32 frames**:
+  - Lógico: `64 = 2^6` (6 bits página) + `1024 = 2^10` (10 bits deslocamento) = **16 bits**.
+  - Físico: `32 = 2^5` (5 bits frame) + `1024 = 2^10` (10 bits deslocamento) = **15 bits**.
+  - Resposta correta: **(b) Endereço lógico: 16; Endereço físico: 15**.
+Folha: Bits Lógico = log2(N_páginas) + log2(Tam_pág). Bits Físico = log2(N_frames) + log2(Tam_pág). Ex: 64 págs x 1024, 32 frames -> Lógico = 6+10 = 16; Físico = 5+10 = 15.
+Fonte: Stuff-LSIRC/.../SO EXAME.pdf, p. 1; Exame_EN_SO_24_25.pdf; calculos_verificacao.py
+
+### [EX-004] [P1] [receita] [CALCULADO] [FOLHA] Receita MMU (Virtual -> Físico e Inverso) com 3 Exemplos Resolvidos
+**Receita em 4 passos (método rápido da divisão inteira, equivalente ao binário):**
+1) Calcula `Tam_pág` em bytes (ex.: `16 KB = 16384`, `1 KB = 1024`).
+2) Divide o endereço virtual: `índice_página = virtual // Tam_pág` (quociente) e `offset = virtual % Tam_pág` (resto).
+3) Vai à linha `índice_página` da tabela de páginas (começa em **0**!).
+   - Se bit de presença = `0` -> **PAGE FAULT** (página não está em RAM).
+   - Se bit de presença = `1` -> converte os bits da frame nessa linha para decimal (`frame`).
+4) `Endereço Físico = frame * Tam_pág + offset`.
+
+**Exemplo 1 — Solução Oficial `Teste Modelo 24/25` (128 KB virtual, páginas 16 KB = 16384 B) [CONFIRMADO]:**
+- Tabela: `0:(110,1)`, `1:(101,1)`, `2:(001,0)`, `3:(001,1)`, `4:(000,0)`, `5:(110,1)`.
+- Virtual `25820`: `25820 // 16384 = 1`, `offset = 9436`. Linha 1 -> frame `101` (`5`), presença `1` -> `5 * 16384 + 9436 = 91356`.
+- Virtual `10000`: `10000 // 16384 = 0`, `offset = 10000`. Linha 0 -> frame `110` (`6`), presença `1` -> `6 * 16384 + 10000 = 108304`.
+
+**Exemplo 2 — `Exame EN 22/23` (16 KB virtual, páginas 1 KB = 1024 B) [CALCULADO]:**
+- Virtual `5726`: `5726 // 1024 = 5`, `offset = 606`. Linha 5 -> frame `1110` (`14`), presença `1` -> `14 * 1024 + 606 = 14942`.
+
+**Exemplo 3 — `Exame EN 16/17` (8 KB RAM, 16 KB virtual, páginas 1 KB = 1024 B — direto e inverso) [CALCULADO]:**
+- Tabela: `0:(110,1)`, `1:(000,0)`, `2:(010,1)`, `3:(100,0)`, `4:(000,0)`, `5:(101,1)`, `6:(011,1)`, `7:(000,0)`.
+- Virtual `5290` -> `idx = 5`, `offset = 170` -> linha 5 tem frame `101` (`5`), presença `1` -> Físico = `5 * 1024 + 170 = 5290`.
+- Físico `3131` -> `frame = 3131 // 1024 = 3` (`011`), `offset = 59` -> procurar `(011, 1)` na tabela = linha `6` -> Lógico = `6 * 1024 + 59 = 6203`.
+Folha: MMU rápido: idx = Virtual // TamPag; offset = Virtual % TamPag. Ver linha idx (0-based): se bit=0 -> Page Fault; se bit=1 -> Físico = frame_dec * TamPag + offset. Inverso: frame = Físico // TamPag; procurar frame com bit=1 -> Lógico = idx * TamPag + offset.
+Fonte: Stuff-LSIRC/.../solucao_SO-Teste_Modelo_2024-2025_v3.pdf; Exame_EN_Parte1_SO_22_23.pdf; Exame_EN_SO_16_17.pdf; calculos_verificacao.py
+
+### [EX-005] [P1] [exemplo] [CALCULADO] Escalonamento Resolvido — Teste Modelo 24/25 (SRTF vs RR) + Nota de Divergência
+Dados (`SO_Teste_Modelo.pdf` Q.IV / `T-Exercícios Teórico-Práticos_2025_2026.pdf` Q.1):
+`P0(0.0, 0.2)`, `P1(0.0, 0.1)`, `P2(0.1, 0.1)`, `P3(0.1, 0.5)`, `P4(0.5, 0.2)`, `P5(0.5, 0.3)`
+
+**1) SRTF (Preemptivo — menor tempo restante):**
+Gantt: `|P1:0.0-0.1|P2:0.1-0.2|P0:0.2-0.4|P3:0.4-0.5|P4:0.5-0.7|P5:0.7-1.0|P3:1.0-1.4|`
+- Turnarounds (`T_fim - T_cheg`): `P0=0.4, P1=0.1, P2=0.1, P3=1.3, P4=0.2, P5=0.5` -> **Média Turnaround = `2.6 / 6 = 0.43333 u.t.`** (Bate exato com a Solução Oficial!).
+- Esperas reais (`Turnaround - Dur`): `P0=0.2, P1=0.0, P2=0.0, P3=0.8, P4=0.0, P5=0.2` -> **Média Espera = `1.2 / 6 = 0.20000 u.t.`**
+
+**2) Round-Robin (`q = 0.6` na Solução Oficial e Ficha 25/26 vs `q = 0.2` no `SO_Teste_Modelo.pdf`):**
+- Com `q = 0.6`: Gantt `|P0:0.0-0.2|P1:0.2-0.3|P2:0.3-0.4|P3:0.4-0.9|P4:0.9-1.1|P5:1.1-1.4|` -> **Média Turnaround = `0.51667 u.t.`** (Bate exato com a Solução Oficial!), **Média Espera = `0.28333 u.t.`**
+- Com `q = 0.2`: **Média Turnaround = `0.53333 u.t.`**, **Média Espera = `0.30000 u.t.`**
+- **ALERTA DE CONFLITO:** O enunciado pedia "tempo médio de espera", mas a solução oficial (`v3`) calculou *Turnaround* (`T_fim - T_chegada`). No teste, escreve sempre a fórmula que estás a usar e, se tiveres tempo, apresenta ambas as colunas (Turnaround e Espera).
+Fonte: Stuff-LSIRC/.../solucao_SO-Teste_Modelo_2024-2025_v3.pdf; SO_Teste_Modelo.pdf; calculos_verificacao.py
+
+### [EX-006] [P1] [exemplo] [CALCULADO] Escalonamento Resolvido — Exame EN 24/25 (FCFS, SJF, RR q=2) e Exame 16/17 (SRTF)
+**Exame EN 24/25** (todos chegam em `t = 0`: `P1=2, P2=1, P3=8, P4=4, P5=5`):
+- **FCFS:** `|P1:0-2|P2:2-3|P3:3-11|P4:11-15|P5:15-20|` -> Turnaround médio = `10,20` | Espera média = `6,20`.
+- **SJF:** `|P2:0-1|P1:1-3|P4:3-7|P5:7-12|P3:12-20|` -> Turnaround médio = `8,60` | Espera média = `4,60` (melhor!).
+- **RR (`q = 2`):** `|P1:0-2|P2:2-3|P3:3-5|P4:5-7|P5:7-9|P3:9-11|P4:11-13|P5:13-15|P3:15-17|P5:17-18|P3:18-20|` -> Términos `P1=2, P2=3, P4=13, P5=18, P3=20` -> Turnaround médio = `11,20` | Espera média = `7,20`.
+
+**Exame EN 16/17** — SRTF (`P1(0.3, 1.0), P2(0.5, 0.8), P3(0.7, 0.4), P4(1.1, 0.5), P5(1.2, 0.7)`):
+- Gantt: `|P1:0.3-0.7|P3:0.7-1.1|P4:1.1-1.6|P1:1.6-2.2|P5:2.2-2.9|P2:2.9-3.7|`
+- Turnaround médio = `1,54` | Espera média = `0,86`.
+Fonte: Stuff-LSIRC/.../Exame_EN_SO_24_25.pdf; Exame_EN_SO_16_17.pdf; calculos_verificacao.py
+
+### [EX-007] [P1] [exemplo] [OFICIAL] [FOLHA] Sistema Buddy (1 MB = 1024 KB) — Solução Oficial Teste Modelo 24/25
+Regra: arredondar cada pedido para a potência de 2 imediatamente superior (`64, 128, 256, 512, 1024`). Ao libertar, fundir blocos gémeos livres do mesmo tamanho.
+1) Inicial: `[Livre: 1024K]`
+2) Pedido `P1 (200K -> 256K)`: `[P1:256][L:256][L:512]` (frag. interna: 56K)
+3) Pedido `P2 (140K -> 256K)`: `[P1:256][P2:256][L:512]` (frag. interna: 116K)
+4) Pedido `P3 (64K  -> 64K)`:  `[P1:256][P2:256][P3:64][L:64][L:128][L:256]` (frag. interna: 0K)
+5) Pedido `P4 (200K -> 256K)`: `[P1:256][P2:256][P3:64][L:64][L:128][P4:256]`
+6) Liberta `P1` e `P2` -> fundem `256+256=512`: `[L:512][P3:64][L:64][L:128][P4:256]`
+7) Pedido `P5 (65K  -> 128K)`: ocupa o bloco livre `128K` -> `[L:512][P3:64][L:64][P5:128][P4:256]`
+8) Liberta `P3` -> funde `64+64=128` (não funde com `P5` porque está ocupado): `[L:512][L:128][P5:128][P4:256]`
+Folha: Buddy 1MB: arredonda pedido p/ 2^k (64,128,256,512,1024); divide ao meio até chegar ao tamanho. Ao libertar, só funde se o GÉMEO (mesmo pai e mesmo tamanho) estiver livre.
+Fonte: Stuff-LSIRC/.../solucao_SO-Teste_Modelo_2024-2025_v3.pdf, Q.V
+
+### [EX-008] [P1] [exemplo] [CALCULADO] Alocação Contígua (Best-Fit vs Worst-Fit vs First-Fit) — Exame EN 22/23
+Partições fixas: `100K, 500K, 200K, 300K, 600K` | Processos: `P1=12K, P2=417K, P3=112K, P4=426K`:
+| Processo | First-Fit (1º que cabe) | Best-Fit (menor que cabe) | Worst-Fit (maior disponível) |
+|---|---|---|---|
+| `P1 (12K)` | 100K (sobra 88K) | 100K (sobra 88K) | 600K (sobra 588K) |
+| `P2 (417K)` | 500K (sobra 83K) | 500K (sobra 83K) | 500K (sobra 83K) |
+| `P3 (112K)` | 200K (sobra 88K) | 200K (sobra 88K) | 300K (sobra 188K) |
+| `P4 (426K)` | 600K (sobra 174K) | 600K (sobra 174K) | **NÃO CABE** (maior livre é 200K) |
+Conclusão: com partições fixas, **Best-Fit** e **First-Fit** alocam todos os 4 processos; **Worst-Fit** falha em `P4`.
+Fonte: Stuff-LSIRC/.../Exame_EN_Parte1_SO_22_23.pdf; calculos_verificacao.py
+
+### [EX-009] [P1] [receita] [OFICIAL] [FOLHA] Algoritmo do Banqueiro Passo a Passo (Ficha Oficial Confirmada)
+Dados (`Algoritmo_do_Banqueiro-Exercicio.pdf` — nota: `Exame 22/23` tinha gralha `P1 Max=(2,2,2)` em vez de `(2,6,2)`):
+- Disponível inicial (`Work`): `(2, 3, 1)`
+| Processo | Alocado | Max | `Need = Max - Alocado` |
+|---|---|---|---|
+| `P0` | `(0, 0, 2)` | `(4, 3, 3)` | `(4, 3, 1)` |
+| `P1` | `(2, 4, 1)` | `(2, 6, 2)` | `(0, 2, 1)` |
+| `P2` | `(3, 0, 2)` | `(9, 0, 2)` | `(6, 0, 0)` |
+| `P3` | `(2, 0, 0)` | `(3, 2, 2)` | `(1, 2, 2)` |
+
+Iterações (`Need <= Work` -> `Work = Work + Alocado`):
+1) `P0 (4,3,1) <= (2,3,1)`? Falso.
+2) `P1 (0,2,1) <= (2,3,1)`? **Sim!** -> `Work = (2,3,1) + (2,4,1) = (4,7,2)`.
+3) `P3 (1,2,2) <= (4,7,2)`? **Sim!** -> `Work = (4,7,2) + (2,0,0) = (6,7,2)`.
+4) `P0 (4,3,1) <= (6,7,2)`? **Sim!** -> `Work = (6,7,2) + (0,0,2) = (6,7,4)`.
+5) `P2 (6,0,0) <= (6,7,4)`? **Sim!** -> `Work = (6,7,4) + (3,0,2) = (9,7,6)`.
+Resultado: sequência segura **`<P1, P3, P0, P2>`** -> **ESTADO SEGURO** (nota: podem existir outras sequências seguras se vários processos satisfizerem `Need <= Work` na mesma ronda).
+Folha: Banqueiro: 1) Need = Max - Aloc. 2) Work = Disponível. 3) Procura processo não terminado com Need <= Work. 4) Se sim: Work += Aloc e marca Finish=true. 5) Se todos terminam -> Estado Seguro (escrever sequência <P...>).
+Fonte: Stuff-LSIRC/.../Algoritmo_do_Banqueiro-Exercicio.pdf; calculos_verificacao.py
+
+### [EX-010] [P1] [codigo] [OFICIAL] Correção de Código Java Concorrente — Exame EN 24/25 Parte II (Q.VI)
+No Exame EN 24/25 deram uma classe `Exemplo implements Runnable` com 5 threads e 4 erros clássicos:
+1) **Não partilham estado:** `new Thread(new Exemplo())` cria 5 objetos separados; para partilhar o contador, criar **1 instância** de `Exemplo` e passá-la às 5 threads.
+2) **Shadowing:** `for (int i = 0; i < 20; i++)` cria variável local `i` que esconde o campo `this.i`.
+3) **Sintaxe inválida:** `this[i].printI()` não existe em Java (`this` não é um array).
+4) **Secção Crítica desprotegida:** ler/incrementar/imprimir o contador partilhado sem sincronização causa *race condition*.
+
+Código corrigido (compilado e validado em `SCRATCH\estudo\build\ExemploExame2425.java` -> `Final: 100`):
+```java
+public class ExemploExame2425 implements Runnable {
+    private int contador = 0;
+    public synchronized void incrementar() {
+        contador++;
+        System.out.println(Thread.currentThread().getName() + " -> " + contador);
+    }
+    @Override
+    public void run() {
+        for (int k = 0; k < 20; k++) incrementar();
+    }
+}
+```
+Fonte: Stuff-LSIRC/.../Exame_EN_SO_24_25.pdf, Parte II Q.VI; SO EXAME.pdf, p. 2-3; SCRATCH/estudo/build/ExemploExame2425.java
+
+### [EX-011] [P1] [armadilha] [OFICIAL] [FOLHA] Top 8 Armadilhas de V/F e Escolha Múltipla em Exames
+1. **"Preemptivo corre o processo até ao fim sem interrupções."** -> **FALSO!** Isso é **Não-Preemptivo**. No preemptivo o SO pode suspender o processo (quantum ou maior prioridade). (`Exame 16/17 Q.1a`, `Teste Modelo Q.I.II`)
+2. **"Espera circular garante sempre deadlock em recursos com várias instâncias."** -> **FALSO!** Com múltiplas instâncias, espera circular é **necessária mas NÃO suficiente**. (`Exame 16/17 Q.1b`)
+3. **"Localidade espacial refere-se a acessos temporalmente próximos."** -> **FALSO!** Espacial = endereços de memória **próximos**; Temporal = aceder de novo aos **mesmos** dados em breve. (`Exame 16/17 Q.1c`)
+4. **"Evitar deadlocks (avoidance) usa rollback."** -> **FALSO!** Rollback pertence à **Recuperação** (*recovery*) após deteção; Evitação usa o Algoritmo do Banqueiro. (`Exame 16/17 Q.1d`)
+5. **"Paginação elimina fragmentação interna."** -> **FALSO!** Elimina fragmentação **externa**, mas mantém **interna** na última página. (`ESCOLHAS MULTIPLAS.pdf`)
+6. **"Page faults não degradam o desempenho."** -> **FALSO!** Degradam muito o desempenho (exceção -> SO suspende processo -> leitura em disco muito mais lenta que RAM). (`Teste Modelo Q.II`, `Ficha 25/26 Q.4`)
+7. **"Context switching serve para gestão de memória."** -> **FALSO!** Pertence ao **escalonamento de CPU** (guardar/carregar PCB). (`ESCOLHAS MULTIPLAS.pdf`)
+8. **"Modo Utilizador pode executar todas as instruções de hardware."** -> **FALSO!** Instruções privilegiadas (I/O, tabelas de páginas, interrupções) só correm em **Modo Kernel** via *system calls*. (`ESCOLHAS MULTIPLAS.pdf`)
+Folha: ARMADILHAS V/F: Preemptivo=interrompe (até fim=Não-Preemptivo) | Espera circular c/ várias instâncias=necessária mas NÃO suficiente | Rollback=Recuperação (não Evitação) | Paginação elimina EXTERNA (mantém interna) | Page fault degrada desempenho | Context switch=CPU (não memória).
+Fonte: Stuff-LSIRC/.../Exame_EN_SO_16_17.pdf, Q.1; SO_Teste_Modelo.pdf, Q.I-II; ESCOLHAS MULTIPLAS.pdf
+
+========================================================================
+PARTE 4: BANCO DE PERGUNTAS DE TESTE (67 PERGUNTAS)
+========================================================================
+
+### [Q-001] [P1] [pergunta-direta] [GRUPO23] Porque usam `while` e não `if` antes de `wait()` na `TaskQueue`?
+Pergunta: Porque usam `while` e não `if` antes de `wait()` na `TaskQueue`?
+Resposta: Para proteger contra *spurious wakeups* (falsos despertares da JVM) e porque outra thread pode voltar a encher ou esvaziar a fila antes de a thread acordada readquirir o monitor `this`.
+Explicação: Sem `while`, `put()` sobrescreveria tarefas ou `take()` devolveria `null`.
+Fonte: so_grupo23/java/src/queue/TaskQueue.java:L27,L40
+
+### [Q-002] [P1] [pergunta-direta] [GRUPO23] O que podia correr mal se trocassem `notifyAll()` por `notify()` na `TaskQueue`?
+Pergunta: O que podia correr mal se trocassem `notifyAll()` por `notify()` na `TaskQueue`?
+Resposta: Podia ocorrer *lost wakeup* e **deadlock** permanente.
+Explicação: Produtores e consumidores partilham o mesmo monitor `this`; `notify()` pode acordar uma thread da mesma classe (ex.: produtor acorda produtor com fila cheia) em vez de um consumidor.
+Fonte: so_grupo23/java/src/queue/TaskQueue.java:L35,L49
+
+### [Q-003] [P1] [pergunta-direta] [GRUPO23] Como garantem que todas as tarefas pendentes são processadas antes de o programa terminar?
+Pergunta: Como garantem que todas as tarefas pendentes são processadas antes de o programa terminar?
+Resposta: A `Main` faz `join()` de todos os produtores primeiro e só depois envia `numConsumidores` `POISON_PILL` na fila FIFO.
+Explicação: Como a fila é FIFO, todas as tarefas reais saem antes das poison pills.
+Fonte: so_grupo23/java/src/Main.java:L63-L92
+
+### [Q-004] [P1] [pergunta-direta] [GRUPO23] Porque é que o `Consumer` testa `task == POISON_PILL` em vez de `task.getId() == -1`?
+Pergunta: Porque é que o `Consumer` testa `task == POISON_PILL` em vez de `task.getId() == -1`?
+Resposta: A comparação por referência (`==`) garante que apenas o objeto sentinela único encerra o consumidor.
+Explicação: Se alguém criasse uma tarefa válida com `id = -1`, `==` não a confundiria com o sinal de paragem.
+Fonte: so_grupo23/java/src/worker/Consumer.java:L9,L53
+
+### [Q-005] [P1] [pergunta-direta] [GRUPO23] Porque fazem `tarefas[inicio] = null` no método `take()` da `TaskQueue`?
+Pergunta: Porque fazem `tarefas[inicio] = null` no método `take()` da `TaskQueue`?
+Resposta: Para evitar *object loitering* (retenção desnecessária de memória no array circular).
+Explicação: Permite ao Garbage Collector libertar imediatamente o objeto `Task` já consumido.
+Fonte: so_grupo23/java/src/queue/TaskQueue.java:L46
+
+### [Q-006] [P1] [pergunta-direta] [GRUPO23] Como funciona o índice circular na `TaskQueue`?
+Pergunta: Como funciona o índice circular na `TaskQueue`?
+Resposta: Usa aritmética modular: `fim = (fim + 1) % capacidade` no `put()` e `inicio = (inicio + 1) % capacidade` no `take()`, controlados por `tamanho`.
+Explicação: Quando um ponteiro chega a `capacidade - 1`, o módulo faz wrap-around para `0` em tempo O(1).
+Fonte: so_grupo23/java/src/queue/TaskQueue.java:L32-L48
+
+### [Q-007] [P1] [pergunta-direta] [GRUPO23] Porque é que `Task.process()` faz `(long) value * value` em vez de `value * value`?
+Pergunta: Porque é que `Task.process()` faz `(long) value * value` em vez de `value * value`?
+Resposta: Para evitar overflow aritmético de `int` em valores acima de `46 340` (`46 341^2 > Integer.MAX_VALUE`).
+Explicação: Sem o cast para `long`, a multiplicação far-se-ia em 32 bits antes de atribuir ao `long`.
+Fonte: so_grupo23/java/src/model/Task.java:L24-L26
+
+### [Q-008] [P1] [pergunta-direta] [GRUPO23] Porque é que `Task` é thread-safe sem ter nenhum método `synchronized`?
+Pergunta: Porque é que `Task` é thread-safe sem ter nenhum método `synchronized`?
+Resposta: Porque é imutável: todos os campos (`id`, `value`) são `private final` e não existem setters.
+Explicação: Objetos imutáveis podem ser lidos concorrentemente por várias threads sem locks.
+Fonte: so_grupo23/java/src/model/Task.java:L5-L14
+
+### [Q-009] [P1] [pergunta-direta] [GRUPO23] Porque é que `Producer` e `Consumer` acumulam contadores locais e só atualizam `SystemStats` no bloco `finally`?
+Pergunta: Porque é que `Producer` e `Consumer` acumulam contadores locais e só atualizam `SystemStats` no bloco `finally`?
+Resposta: Reduz drasticamente a contenção no lock de `SystemStats` (1 aquisição por thread em vez de 1 por tarefa) e garante o registo mesmo em caso de interrupção.
+Explicação: No `Consumer`, acumula `processedCount` e `partialChecksum` localmente; no `Producer`, acumula `producedCount`.
+Fonte: so_grupo23/java/src/worker/Producer.java:L31,L45-L48; Consumer.java:L44-L45,L77-L82
+
+### [Q-010] [P1] [pergunta-direta] [GRUPO23] Porque não ocorre deadlock na vossa implementação?
+Pergunta: Porque não ocorre deadlock na vossa implementação?
+Resposta: Porque nunca existem locks aninhados: nenhuma thread retém o monitor de `TaskQueue` enquanto adquire o monitor de `SystemStats` (nem vice-versa).
+Explicação: Isto quebra as condições de Retenção e Espera e Espera Circular de Coffman.
+Fonte: so_grupo23/java/src/queue/TaskQueue.java; stats/SystemStats.java
+
+### [Q-011] [P1] [pergunta-direta] [GRUPO23] Porque é que `totalProcessed++` perde incrementos sem sincronização na `RaceConditionDemo`?
+Pergunta: Porque é que `totalProcessed++` perde incrementos sem sincronização na `RaceConditionDemo`?
+Resposta: Porque `++` não é atómico: compõe-se de leitura, incremento e escrita (read-modify-write).
+Explicação: No relatório perderam-se 564 208 incrementos em 1 000 000 (obtido: 435 792).
+Fonte: so_grupo23/java/src/demo/RaceConditionDemo.java:L24-L26; so_grupo23_Relatorio.pdf, p. 5
+
+### [Q-012] [P1] [pergunta-direta] [GRUPO23] Qual a diferença entre o Teste 2 (`synchronized`) e o Teste 3 (`Semaphore(1)`) na `RaceConditionDemo`?
+Pergunta: Qual a diferença entre o Teste 2 (`synchronized`) e o Teste 3 (`Semaphore(1)`) na `RaceConditionDemo`?
+Resposta: Ambos garantem exclusão mútua (0 perdas em 1 000 000). `synchronized` usa o monitor intrínseco do objeto; `Semaphore(1)` usa `acquire()` e `release()` manual no bloco `finally`.
+Explicação: No relatório, `synchronized` demorou 30,352 ms e `Semaphore(1)` demorou 17,623 ms.
+Fonte: so_grupo23/java/src/demo/RaceConditionDemo.java:L30-L74; so_grupo23_Relatorio.pdf, p. 5
+
+### [Q-013] [P1] [pergunta-direta] [GRUPO23] Porque é obrigatório colocar `mutex.release()` dentro de `finally` no `SemaphoreIncrementWorker`?
+Pergunta: Porque é obrigatório colocar `mutex.release()` dentro de `finally` no `SemaphoreIncrementWorker`?
+Resposta: Para garantir que a permissão é sempre devolvida mesmo que ocorra uma exceção dentro da secção crítica.
+Explicação: Sem `finally`, uma exceção deixaria o semáforo a 0 e todas as outras threads bloqueadas para sempre.
+Fonte: so_grupo23/java/src/demo/RaceConditionDemo.java:L67-L71
+
+### [Q-014] [P1] [pergunta-direta] [GRUPO23] Porque é que o Cenário 4 (2P/2C: 7,015 ms) foi mais lento do que o Cenário 3 (1P/2C: 4,691 ms)?
+Pergunta: Porque é que o Cenário 4 (2P/2C: 7,015 ms) foi mais lento do que o Cenário 3 (1P/2C: 4,691 ms)?
+Resposta: Porque o trabalho por tarefa (`value * value`) dura nanossegundos; com 4 threads a disputar o único monitor da `TaskQueue` (capacidade 20), a contenção e os context switches superam o ganho de paralelismo.
+Explicação: É o compromisso clássico entre paralelismo e overhead de sincronização.
+Fonte: so_grupo23_Relatorio.pdf, p. 6-7
+
+### [Q-015] [P1] [pergunta-direta] [GRUPO23] Para que serve o `expectedChecksum` no `SystemStats` e o que valida?
+Pergunta: Para que serve o `expectedChecksum` no `SystemStats` e o que valida?
+Resposta: Calcula a soma teórica `1^2 + 2^2 + ... + N^2` (`333 383 335 000` para N=10 000) e compara com o checksum acumulado pelos consumidores.
+Explicação: Em conjunto com `totalProduced == totalProcessed == N`, valida que nenhuma tarefa foi perdida nem duplicada.
+Fonte: so_grupo23/java/src/stats/SystemStats.java:L78-L93
+
+### [Q-016] [P2] [pergunta-direta] [GRUPO23] Porque é que `MAX_TAREFAS` em `Main.java` está limitado a `3_000_000`?
+Pergunta: Porque é que `MAX_TAREFAS` em `Main.java` está limitado a `3_000_000`?
+Resposta: Para evitar overflow de `long` no cálculo de `expectedChecksum(N)` (para 3M a soma é ~9,00×10^18 < `Long.MAX_VALUE` = 9,22×10^18).
+Explicação: Acima de ~3 025 000 tarefas, a soma dos quadrados ultrapassaria `Long.MAX_VALUE`.
+Fonte: so_grupo23/java/src/Main.java:L9; SystemStats.java:L78-L87
+
+### [Q-017] [P1] [pergunta-direta] [GRUPO23] Como são divididas as tarefas pelos produtores na `Main` quando `totalTarefas` não é divisível por `numProdutores`?
+Pergunta: Como são divididas as tarefas pelos produtores na `Main` quando `totalTarefas` não é divisível por `numProdutores`?
+Resposta: Usa `base = totalTarefas / numProdutores` e `resto = totalTarefas % numProdutores`; os primeiros `resto` produtores recebem `base + 1` tarefas e os restantes `base`.
+Explicação: Cada produtor recebe um intervalo disjunto `[inicio, fim]`, garantindo que cada valor de `1` a `totalTarefas` é gerado exatamente uma vez.
+Fonte: so_grupo23/java/src/Main.java:L49-L60
+
+### [Q-018] [P2] [pergunta-direta] [GRUPO23] Porque é que `timeStart()`, `timeEnd()` e `getTime()` em `SystemStats` não são `synchronized`?
+Pergunta: Porque é que `timeStart()`, `timeEnd()` e `getTime()` em `SystemStats` não são `synchronized`?
+Resposta: Porque são chamados exclusivamente pela thread `Main` (ou `RaceConditionDemo`) antes de arrancar as threads e depois de todos os `join()` terminarem.
+Explicação: A relação *happens-before* de `start()`/`join()` garante visibilidade sem precisar de lock extra.
+Fonte: so_grupo23/java/src/stats/SystemStats.java:L18-L31; Main.java:L39,L105
+
+### [Q-019] [P2] [pergunta-direta] [GRUPO23] O que acontece se a thread `Main` for interrompida enquanto envia as `POISON_PILL`?
+Pergunta: O que acontece se a thread `Main` for interrompida enquanto envia as `POISON_PILL`?
+Resposta: Restaura a flag de interrupção (`Thread.currentThread().interrupt()`), interrompe todos os consumidores (`consumidores[j].interrupt()`) e sai do ciclo.
+Explicação: Isto impede que os consumidores fiquem bloqueados eternamente à espera das pills que faltaram enviar.
+Fonte: so_grupo23/java/src/Main.java:L80-L92
+
+### [Q-020] [P2] [pergunta-direta] [GRUPO23] O que acontece se a `TaskQueue.put(null)` for chamada?
+Pergunta: O que acontece se a `TaskQueue.put(null)` for chamada?
+Resposta: Lança imediatamente `IllegalArgumentException` antes de alterar o estado da fila.
+Explicação: Impede a inserção de referências nulas que seriam indistinguíveis de posições vazias.
+Fonte: so_grupo23/java/src/queue/TaskQueue.java:L22-L24
+
+### [Q-021] [P2] [pergunta-direta] [GRUPO23] Que limitação real existe no tratamento de `InterruptedException` no `join()` final dos consumidores em `Main.java`?
+Pergunta: Que limitação real existe no tratamento de `InterruptedException` no `join()` final dos consumidores em `Main.java`?
+Resposta: Nas linhas `L95-L102`, se a `Main` for interrompida ao esperar pelos consumidores, restaura a flag mas não interrompe os restantes consumidores nem sai do `for`.
+Explicação: Ao contrário do `join()` dos produtores (L63-L77), que interrompe todas as threads e faz `return`.
+Fonte: so_grupo23/java/src/Main.java:L95-L102
+
+### [Q-022] [P2] [pergunta-direta] [GRUPO23] Para que serve a opção `--verbose` da `Main`?
+Pergunta: Para que serve a opção `--verbose` da `Main`?
+Resposta: Ativa `mostrarResultados = true` no `Consumer`, imprimindo `[Consumer-X] Tarefa #id (valor=v) -> v^2` para cada tarefa processada.
+Explicação: Útil para validar visualmente a distribuição de carga em cenários pequenos (ex.: `Main 2 2 16 5 --verbose`).
+Fonte: so_grupo23/java/src/Main.java:L138-L150; worker/Consumer.java:L60-L63
+
+### [Q-023] [P1] [pergunta-direta] [OFICIAL] Qual a diferença entre um Processo e uma Thread em termos de memória?
+Pergunta: Qual a diferença entre um Processo e uma Thread em termos de memória?
+Resposta: Processos têm espaços de endereçamento isolados; threads do mesmo processo partilham código, dados/heap e ficheiros abertos, tendo apenas stack, registos e PC próprios.
+Explicação: Por isso, a troca de contexto entre threads do mesmo processo é muito mais rápida.
+Fonte: Teorica/SO-T-02-Processos_old.pdf
+
+### [Q-024] [P1] [pergunta-direta] [OFICIAL] Indica os 6 estados de uma thread em Java (`Thread.State`).
+Pergunta: Indica os 6 estados de uma thread em Java (`Thread.State`).
+Resposta: `NEW`, `RUNNABLE`, `BLOCKED`, `WAITING`, `TIMED_WAITING` e `TERMINATED`.
+Explicação: Em Java, `RUNNABLE` engloba tanto o estado 'Pronta' como 'Em Execução'.
+Fonte: Pratica/PL_04.pdf; Processos-Threads-SO-RMO.pdf
+
+### [Q-025] [P1] [pergunta-direta] [OFICIAL] O que acontece se chamares `wait()` fora de um bloco `synchronized`? E se chamares `t.run()` em vez de `t.start()`?
+Pergunta: O que acontece se chamares `wait()` fora de um bloco `synchronized`? E se chamares `t.run()` em vez de `t.start()`?
+Resposta: `wait()` fora de `synchronized` lança `IllegalMonitorStateException`. Chamar `t.run()` executa o código sequencialmente na thread atual sem criar nova thread.
+Explicação: Só `t.start()` pede à JVM para criar uma nova thread de execução.
+Fonte: Pratica/PL_04.pdf; PL_07 - Ficha Prática 7.pdf
+
+### [Q-026] [P1] [pergunta-direta] [OFICIAL] Quais são os 3 requisitos de uma solução correta para o problema da Secção Crítica?
+Pergunta: Quais são os 3 requisitos de uma solução correta para o problema da Secção Crítica?
+Resposta: Exclusão Mútua, Progresso e Espera Limitada (*Bounded Waiting*).
+Explicação: Exclusão mútua garante 1 thread de cada vez; progresso evita bloqueio sem motivo; espera limitada evita starvation.
+Fonte: Teorica/SO-T-04-SincronizacaoProcesso.pdf
+
+### [Q-027] [P1] [pergunta-direta] [OFICIAL] Quais são as 4 condições necessárias de Coffman para ocorrer deadlock?
+Pergunta: Quais são as 4 condições necessárias de Coffman para ocorrer deadlock?
+Resposta: Exclusão Mútua, Retenção e Espera (*Hold and Wait*), Não Preempção e Espera Circular.
+Explicação: Têm de ocorrer todas em simultâneo; quebrar pelo menos uma previne deadlocks.
+Fonte: Teorica/SO-T-05-Deadlocks.pdf
+
+### [Q-028] [P1] [pergunta-direta] [OFICIAL] Qual a diferença entre Prevenção, Evitação e Recuperação de deadlocks?
+Pergunta: Qual a diferença entre Prevenção, Evitação e Recuperação de deadlocks?
+Resposta: Prevenção impede estruturalmente ≥1 condição de Coffman; Evitação (Banqueiro) só concede recursos mantendo estado seguro; Recuperação deteta o deadlock depois de ocorrer e termina processos ou faz rollback.
+Explicação: Atenção: rollback é Recuperação, nunca Evitação!
+Fonte: Teorica/SO-T-05-Deadlocks.pdf
+
+### [Q-029] [P1] [pergunta-direta] [OFICIAL] O que é Starvation (Míngua) e como se mitiga no escalonamento por prioridades?
+Pergunta: O que é Starvation (Míngua) e como se mitiga no escalonamento por prioridades?
+Resposta: Starvation ocorre quando um processo espera indefinidamente por CPU/recursos (ex.: prioridade sempre baixa). Mitiga-se com **Aging**, aumentando gradualmente a prioridade com o tempo de espera.
+Explicação: Na PL_09 refere-se que starvation não é detetável de forma exata, sendo mitigada por Aging ou filas FIFO.
+Fonte: Teorica/SO-T-02-Processos_old.pdf; Pratica/PL_09.pdf
+
+### [Q-030] [P1] [pergunta-direta] [OFICIAL] No Round-Robin, qual o impacto de escolher um quantum `q` demasiado grande ou demasiado pequeno?
+Pergunta: No Round-Robin, qual o impacto de escolher um quantum `q` demasiado grande ou demasiado pequeno?
+Resposta: `q` demasiado grande faz o RR degenerar em FCFS (mau tempo de resposta); `q` demasiado pequeno causa excesso de trocas de contexto (*context switches*), degradando o desempenho.
+Explicação: O quantum ideal deve ser maior que o tempo de troca de contexto.
+Fonte: Teorica/SO-T-02-Processos_old.pdf
+
+### [Q-031] [P1] [pergunta-direta] [OFICIAL] Qual a diferença entre fragmentação interna e fragmentação externa?
+Pergunta: Qual a diferença entre fragmentação interna e fragmentação externa?
+Resposta: Interna: espaço desperdiçado **dentro** de um bloco/partição/página já alocado. Externa: espaço livre total suficiente mas espalhado em buracos não contíguos.
+Explicação: Partições fixas e paginação têm fragmentação interna; partições variáveis têm fragmentação externa.
+Fonte: Teorica/SO-T-06-GestaoMemoria.pdf
+
+### [Q-032] [P1] [pergunta-direta] [OFICIAL] Qual o papel da MMU e da Tabela de Páginas na paginação?
+Pergunta: Qual o papel da MMU e da Tabela de Páginas na paginação?
+Resposta: A MMU traduz cada endereço lógico `(página, offset)` num endereço físico `(frame, offset)` consultando a Tabela de Páginas do processo.
+Explicação: Se o bit de presença for `0`, a MMU lança uma exceção de *page fault* para o SO.
+Fonte: Teorica/SO-T-06-GestaoMemoria.pdf; SO-T-07-MemoriaVirtual.pdf
+
+### [Q-033] [P1] [pergunta-direta] [OFICIAL] Explica a diferença entre Localidade Temporal e Localidade Espacial.
+Pergunta: Explica a diferença entre Localidade Temporal e Localidade Espacial.
+Resposta: Temporal: se um dado/instrução foi acedido agora, tende a ser acedido de novo em breve. Espacial: se um endereço foi acedido, endereços vizinhos tendem a ser acedidos em breve.
+Explicação: A memória virtual e as caches exploram ambos os princípios.
+Fonte: Teorica/SO-T-07-MemoriaVirtual.pdf
+
+### [Q-034] [P1] [pergunta-direta] [OFICIAL] Diferença prática entre Semáforo e Monitor em Java (Exame 24/25 Q.VI.c).
+Pergunta: Diferença prática entre Semáforo e Monitor em Java (Exame 24/25 Q.VI.c).
+Resposta: Monitor (`synchronized`/`wait`/`notifyAll`) é um mecanismo de alto nível ligado ao objeto com libertação automática do lock. Semáforo (`Semaphore(N)`) é um contador de permissões (`acquire`/`release`) que permite controlar N acessos e exige `release()` manual em `finally`.
+Explicação: Em exclusão mútua pura usa-se `synchronized` ou `Semaphore(1)`.
+Fonte: Teorica/SO-T-04-SincronizacaoProcesso.pdf; Stuff-LSIRC/.../SO EXAME.pdf, p. 3
+
+### [Q-035] [P1] [pergunta-direta] [OFICIAL] Distingue os 4 modelos de controlo de acesso: DAC, MAC, RBAC e ABAC.
+Pergunta: Distingue os 4 modelos de controlo de acesso: DAC, MAC, RBAC e ABAC.
+Resposta: DAC: dono define permissões (`chmod`). MAC: política central obrigatória (níveis de segurança). RBAC: permissões associadas a papéis/funções. ABAC: decisões baseadas em atributos (hora, local, contexto).
+Explicação: Tema recorrente em `SO-T-08`.
+Fonte: Teorica/SO-T-08-Princípios de Segurança.pdf
+
+### [Q-036] [P2] [pergunta-direta] [OFICIAL] Um SO deve incluir um *web browser* ou programa de e-mail como programas de sistema? (Exame 24/25 Q.II)
+Pergunta: Um SO deve incluir um *web browser* ou programa de e-mail como programas de sistema? (Exame 24/25 Q.II)
+Resposta: Não. Web browsers e clientes de e-mail são aplicações de utilizador, não programas de sistema do núcleo; o SO deve apenas fornecer interfaces e serviços para que executem.
+Explicação: Programas de sistema gerem recursos de hardware e serviços base do SO.
+Fonte: Stuff-LSIRC/.../SO EXAME.pdf, p. 1; Teorica/SO-T-01-Introducao_.pdf
+
+### [Q-037] [P2] [pergunta-direta] [OFICIAL] Porque não tinham concorrência os primeiros SOs móveis e que 3 desafios ela trouxe? (Exame 24/25 Q.III)
+Pergunta: Porque não tinham concorrência os primeiros SOs móveis e que 3 desafios ela trouxe? (Exame 24/25 Q.III)
+Resposta: Por limitações iniciais de CPU e memória. A introdução de concorrência trouxe desafios de: (1) gestão de recursos (CPU/RAM), (2) sincronização (evitar race conditions e deadlocks) e (3) maior consumo de energia/bateria.
+Explicação: Resposta direta da Questão III de `SO EXAME.pdf`.
+Fonte: Stuff-LSIRC/.../SO EXAME.pdf, p. 1-2
+
+### [Q-038] [P1] [pergunta-vf] [OFICIAL] [V/F] 'Em escalonamento preemptivo, após a atribuição do CPU a um processo, este é executado até ao fim.'
+Pergunta: [V/F] 'Em escalonamento preemptivo, após a atribuição do CPU a um processo, este é executado até ao fim.'
+Resposta: **FALSO.** Correção: Em escalonamento **não-preemptivo**, após a atribuição do CPU, o processo executa até terminar ou bloquear; no **preemptivo**, o SO pode interromper e suspender o processo antes de terminar.
+Explicação: Saiu literalmente no Exame EN 16/17 Q.1a.
+Fonte: Stuff-LSIRC/.../Exame_EN_SO_16_17.pdf, p. 1 Q.1a
+
+### [Q-039] [P1] [pergunta-vf] [OFICIAL] [V/F] 'Uma situação de bloqueio (deadlock) acontece sempre que surge uma espera circular por recursos com várias instâncias.'
+Pergunta: [V/F] 'Uma situação de bloqueio (deadlock) acontece sempre que surge uma espera circular por recursos com várias instâncias.'
+Resposta: **FALSO.** Correção: Com recursos de **múltiplas instâncias**, a espera circular é condição **necessária mas não suficiente** para ocorrer deadlock (só é suficiente quando cada recurso tem 1 única instância).
+Explicação: Saiu literalmente no Exame EN 16/17 Q.1b.
+Fonte: Stuff-LSIRC/.../Exame_EN_SO_16_17.pdf, p. 1 Q.1b
+
+### [Q-040] [P1] [pergunta-vf] [OFICIAL] [V/F] 'O princípio de localidade de referência espacial refere-se aos acessos a uma zona de memória temporalmente próximos entre si.'
+Pergunta: [V/F] 'O princípio de localidade de referência espacial refere-se aos acessos a uma zona de memória temporalmente próximos entre si.'
+Resposta: **FALSO.** Correção: A localidade **espacial** refere-se a acessos a posições de memória **fisicamente próximas**; acessos próximos no tempo aos mesmos dados correspondem à localidade **temporal**.
+Explicação: Saiu literalmente no Exame EN 16/17 Q.1c.
+Fonte: Stuff-LSIRC/.../Exame_EN_SO_16_17.pdf, p. 1 Q.1c
+
+### [Q-041] [P1] [pergunta-vf] [OFICIAL] [V/F] 'A técnica de evitar deadlocks (avoidance) necessita de suporte para o rollback sobre recursos.'
+Pergunta: [V/F] 'A técnica de evitar deadlocks (avoidance) necessita de suporte para o rollback sobre recursos.'
+Resposta: **FALSO.** Correção: O *rollback* pertence às técnicas de **recuperação (recovery)** após deteção de deadlock; a evitação (avoidance) usa algoritmos preventivos de estado seguro como o Algoritmo do Banqueiro.
+Explicação: Saiu literalmente no Exame EN 16/17 Q.1d.
+Fonte: Stuff-LSIRC/.../Exame_EN_SO_16_17.pdf, p. 1 Q.1d
+
+### [Q-042] [P1] [pergunta-vf] [OFICIAL] [V/F] 'Os page faults não degradam o desempenho geral do sistema operativo.'
+Pergunta: [V/F] 'Os page faults não degradam o desempenho geral do sistema operativo.'
+Resposta: **FALSO.** Correção: Os *page faults* **degradam significativamente o desempenho**, pois obrigam o SO a suspender o processo, ler a página do disco (muito mais lento que a RAM) e atualizar a tabela de páginas.
+Explicação: Saiu no Teste Modelo 24/25 Q.II e Ficha 25/26 Q.4.
+Fonte: Stuff-LSIRC/.../SO_Teste_Modelo.pdf, p. 2 Q.II
+
+### [Q-043] [P1] [pergunta-vf] [ALUNOS] [V/F] 'A paginação elimina a fragmentação interna da memória.'
+Pergunta: [V/F] 'A paginação elimina a fragmentação interna da memória.'
+Resposta: **FALSO.** Correção: A paginação elimina a fragmentação **externa**, mas continua a sofrer de fragmentação **interna** na última página de cada processo.
+Explicação: Armadilha clássica presente em `ESCOLHAS MULTIPLAS.pdf` e `SO-T-06`.
+Fonte: Teorica/SO-T-06-GestaoMemoria.pdf; Stuff-LSIRC/.../ESCOLHAS MULTIPLAS.pdf
+
+### [Q-044] [P1] [pergunta-vf] [ALUNOS] [V/F] 'A troca de contexto (context switching) é uma técnica usada para gestão e alocação de memória.'
+Pergunta: [V/F] 'A troca de contexto (context switching) é uma técnica usada para gestão e alocação de memória.'
+Resposta: **FALSO.** Correção: A troca de contexto pertence ao **escalonamento de CPU** e consiste em guardar o estado (PCB/registos) do processo atual e carregar o do próximo.
+Explicação: Armadilha presente em `ESCOLHAS MULTIPLAS.pdf`.
+Fonte: Teorica/SO-T-02-Processos_old.pdf; Stuff-LSIRC/.../ESCOLHAS MULTIPLAS.pdf
+
+### [Q-045] [P1] [pergunta-vf] [OFICIAL] [V/F] 'A proteção de memória impede que um processo aceda a memória não alocada ou ao espaço de outros processos.'
+Pergunta: [V/F] 'A proteção de memória impede que um processo aceda a memória não alocada ou ao espaço de outros processos.'
+Resposta: **VERDADEIRO.** É o mecanismo base de isolamento entre processos suportado pelo hardware (MMU) e pelo SO.
+Explicação: Confirmado no Teste Modelo 24/25 Q.I.III.
+Fonte: Stuff-LSIRC/.../SO_Teste_Modelo.pdf, p. 2 Q.I.III
+
+### [Q-046] [P2] [pergunta-vf] [OFICIAL] [V/F] 'O escalonamento SJF (Shortest Job First) é preemptivo e não sofre de starvation.'
+Pergunta: [V/F] 'O escalonamento SJF (Shortest Job First) é preemptivo e não sofre de starvation.'
+Resposta: **FALSO.** Correção: O SJF é **não-preemptivo** (a versão preemptiva é o SRTF) e **pode sofrer de starvation** em processos longos se chegarem continuamente processos curtos.
+Explicação: Ver tabela comparativa de escalonamento em `SO-T-02`.
+Fonte: Teorica/SO-T-02-Processos_old.pdf
+
+### [Q-047] [P2] [pergunta-vf] [OFICIAL] [V/F] 'Na comunicação por memória partilhada, o kernel garante automaticamente a sincronização de escritas concorrentes.'
+Pergunta: [V/F] 'Na comunicação por memória partilhada, o kernel garante automaticamente a sincronização de escritas concorrentes.'
+Resposta: **FALSO.** Correção: Na memória partilhada, após o mapeamento, a **sincronização fica a cargo do programador** (usando semáforos, mutexes ou monitores).
+Explicação: Ver `SO-T-03`.
+Fonte: Teorica/SO-T-03-ComunicacaoProcesso.pdf
+
+### [Q-048] [P1] [pergunta-calculo] [CALCULADO] Sistema com 64 páginas de 1024 bits cada e 32 frames físicos. Quantos bits têm os endereços lógico e físico?
+Pergunta: Sistema com 64 páginas de 1024 bits cada e 32 frames físicos. Quantos bits têm os endereços lógico e físico?
+Resposta: Endereço lógico = **16 bits** (`6 + 10`); Endereço físico = **15 bits** (`5 + 10`).
+Explicação: `64 = 2^6`, `32 = 2^5`, `1024 = 2^10`.
+Fonte: Stuff-LSIRC/.../SO EXAME.pdf, p. 1; calculos_verificacao.py
+
+### [Q-049] [P1] [pergunta-calculo] [CALCULADO] MMU Teste Modelo 24/25 (128 KB virtual, páginas 16 KB, linha 1 = `101|1`): a que endereço físico corresponde o virtual `25820`?
+Pergunta: MMU Teste Modelo 24/25 (128 KB virtual, páginas 16 KB, linha 1 = `101|1`): a que endereço físico corresponde o virtual `25820`?
+Resposta: **91356**.
+Explicação: `25820 // 16384 = 1`, `offset = 9436`; frame `101 = 5`; `5 * 16384 + 9436 = 91356`.
+Fonte: Stuff-LSIRC/.../solucao_SO-Teste_Modelo_2024-2025_v3.pdf; calculos_verificacao.py
+
+### [Q-050] [P1] [pergunta-calculo] [CALCULADO] MMU Teste Modelo 24/25 (128 KB virtual, páginas 16 KB, linha 0 = `110|1`): a que endereço físico corresponde o virtual `10000`?
+Pergunta: MMU Teste Modelo 24/25 (128 KB virtual, páginas 16 KB, linha 0 = `110|1`): a que endereço físico corresponde o virtual `10000`?
+Resposta: **108304**.
+Explicação: `10000 // 16384 = 0`, `offset = 10000`; frame `110 = 6`; `6 * 16384 + 10000 = 108304`.
+Fonte: Stuff-LSIRC/.../solucao_SO-Teste_Modelo_2024-2025_v3.pdf; calculos_verificacao.py
+
+### [Q-051] [P1] [pergunta-calculo] [CALCULADO] MMU Exame 22/23 (16 KB virtual, páginas 1 KB, linha 5 = `1110|1`): a que endereço físico corresponde o virtual `5726`?
+Pergunta: MMU Exame 22/23 (16 KB virtual, páginas 1 KB, linha 5 = `1110|1`): a que endereço físico corresponde o virtual `5726`?
+Resposta: **14942**.
+Explicação: `5726 // 1024 = 5`, `offset = 606`; frame `1110 = 14`; `14 * 1024 + 606 = 14942`.
+Fonte: Stuff-LSIRC/.../Exame_EN_Parte1_SO_22_23.pdf; calculos_verificacao.py
+
+### [Q-052] [P1] [pergunta-calculo] [CALCULADO] MMU Exame 16/17 (páginas 1 KB, linha 6 = `011|1`): a que endereço lógico corresponde o endereço físico `3131`?
+Pergunta: MMU Exame 16/17 (páginas 1 KB, linha 6 = `011|1`): a que endereço lógico corresponde o endereço físico `3131`?
+Resposta: **6203**.
+Explicação: `3131 // 1024 = 3` (`011`), `offset = 59`; frame `011` está na linha 6 -> `6 * 1024 + 59 = 6203`.
+Fonte: Stuff-LSIRC/.../Exame_EN_SO_16_17.pdf; calculos_verificacao.py
+
+### [Q-053] [P1] [pergunta-calculo] [CALCULADO] Teste Modelo 24/25 — SRTF com `P0(0,0.2), P1(0,0.1), P2(0.1,0.1), P3(0.1,0.5), P4(0.5,0.2), P5(0.5,0.3)`: qual o Turnaround médio e a Espera média?
+Pergunta: Teste Modelo 24/25 — SRTF com `P0(0,0.2), P1(0,0.1), P2(0.1,0.1), P3(0.1,0.5), P4(0.5,0.2), P5(0.5,0.3)`: qual o Turnaround médio e a Espera média?
+Resposta: Turnaround médio = **0,43333 u.t.** (Solução Oficial); Tempo médio de espera real = **0,20000 u.t.**
+Explicação: Gantt: P1[0-0.1], P2[0.1-0.2], P0[0.2-0.4], P3[0.4-0.5], P4[0.5-0.7], P5[0.7-1.0], P3[1.0-1.4].
+Fonte: Stuff-LSIRC/.../solucao_SO-Teste_Modelo_2024-2025_v3.pdf; calculos_verificacao.py
+
+### [Q-054] [P1] [pergunta-calculo] [CALCULADO] Exame EN 24/25 (todos em `t=0`: `P1=2, P2=1, P3=8, P4=4, P5=5`): qual a espera média em FCFS, SJF e RR (`q=2`)?
+Pergunta: Exame EN 24/25 (todos em `t=0`: `P1=2, P2=1, P3=8, P4=4, P5=5`): qual a espera média em FCFS, SJF e RR (`q=2`)?
+Resposta: FCFS = **6,20**; SJF = **4,60**; RR (`q=2`) = **7,20**.
+Explicação: Turnarounds médios respetivos: FCFS = 10,20; SJF = 8,60; RR(2) = 11,20.
+Fonte: Stuff-LSIRC/.../Exame_EN_SO_24_25.pdf; calculos_verificacao.py
+
+### [Q-055] [P1] [pergunta-calculo] [CALCULADO] Sistema Buddy (1 MB): após alocar `P1(200K), P2(140K), P3(64K), P4(200K)`, libertar `P1, P2`, alocar `P5(65K)` e libertar `P3`, como fica a memória?
+Pergunta: Sistema Buddy (1 MB): após alocar `P1(200K), P2(140K), P3(64K), P4(200K)`, libertar `P1, P2`, alocar `P5(65K)` e libertar `P3`, como fica a memória?
+Resposta: `[Livre: 512K] [Livre: 128K] [P5: 128K] [P4: 256K]`.
+Explicação: `P1+P2` (256+256) fundiram em 512K; `P3` (64K) ao sair fundiu com o gémeo livre de 64K formando 128K.
+Fonte: Stuff-LSIRC/.../solucao_SO-Teste_Modelo_2024-2025_v3.pdf
+
+### [Q-056] [P1] [pergunta-calculo] [CALCULADO] Algoritmo do Banqueiro (`Disp=(2,3,1)`, `Aloc: P0(0,0,2) P1(2,4,1) P2(3,0,2) P3(2,0,0)`, `Max: P0(4,3,3) P1(2,6,2) P2(9,0,2) P3(3,2,2)`): o sistema está seguro? Qual a sequência?
+Pergunta: Algoritmo do Banqueiro (`Disp=(2,3,1)`, `Aloc: P0(0,0,2) P1(2,4,1) P2(3,0,2) P3(2,0,0)`, `Max: P0(4,3,3) P1(2,6,2) P2(9,0,2) P3(3,2,2)`): o sistema está seguro? Qual a sequência?
+Resposta: **Sim, Estado Seguro.** Sequência segura oficial: **`<P1, P3, P0, P2>`** (Work final: `(9,7,6)`).
+Explicação: `Need`: P0=(4,3,1), P1=(0,2,1), P2=(6,0,0), P3=(1,2,2).
+Fonte: Stuff-LSIRC/.../Algoritmo_do_Banqueiro-Exercicio.pdf; calculos_verificacao.py
+
+### [Q-057] [P1] [pergunta-calculo] [CALCULADO] Partições fixas `100K, 500K, 200K, 300K, 600K` e processos `12K, 417K, 112K, 426K`: qual algoritmo (Best-Fit vs Worst-Fit) consegue alocar todos?
+Pergunta: Partições fixas `100K, 500K, 200K, 300K, 600K` e processos `12K, 417K, 112K, 426K`: qual algoritmo (Best-Fit vs Worst-Fit) consegue alocar todos?
+Resposta: **Best-Fit** aloca todos os 4 (`100K, 500K, 200K, 600K`). **Worst-Fit** falha em `P4 (426K)`.
+Explicação: No Worst-Fit sobram apenas as partições de 100K e 200K quando chega P4.
+Fonte: Stuff-LSIRC/.../Exame_EN_Parte1_SO_22_23.pdf; calculos_verificacao.py
+
+### [Q-058] [P1] [pergunta-mc] [OFICIAL] [Teste Modelo 24/25 Q.I.I] A concorrência em Sistemas Operativos baseia-se nos pressupostos que:
+Pergunta: [Teste Modelo 24/25 Q.I.I] A concorrência em Sistemas Operativos baseia-se nos pressupostos que:
+A) cada processo em execução tem a sua própria memória e recursos (não partilhados)
+B) há a possibilidade de sincronização em diferentes níveis de abstração
+C) há alocação justa de tempo de CPU por diferentes processos
+D) todas as anteriores
+Resposta: **D) todas as anteriores.**
+Explicação: A concorrência combina isolamento de processos, sincronização em vários níveis e escalonamento justo do CPU.
+Fonte: Stuff-LSIRC/.../SO_Teste_Modelo.pdf, p. 1 Q.I.I; solucao_SO-Teste_Modelo_2024-2025_v3.pdf
+
+### [Q-059] [P1] [pergunta-mc] [OFICIAL] [Teste Modelo 24/25 Q.I.II] Os algoritmos de escalonamento do tipo preemptivo são utilizados em sistemas operativos:
+Pergunta: [Teste Modelo 24/25 Q.I.II] Os algoritmos de escalonamento do tipo preemptivo são utilizados em sistemas operativos:
+A) para que não existam interrupções na execução de processos ou tarefas
+B) de modo a acomodar diferentes prioridades em tarefas em que o tempo de execução é crítico
+C) permitindo que um processo termine o mais rapidamente possível sem interrupções
+D) para permitir que os processos executem com total controlo até esperar ou terminar
+Resposta: **B) de modo a acomodar diferentes prioridades em tarefas em que o tempo de execução é crítico.**
+Explicação: As opções A, C e D descrevem escalonamento não-preemptivo.
+Fonte: Stuff-LSIRC/.../SO_Teste_Modelo.pdf, p. 1 Q.I.II; solucao_SO-Teste_Modelo_2024-2025_v3.pdf
+
+### [Q-060] [P1] [pergunta-mc] [OFICIAL] [Teste Modelo 24/25 Q.I.III] No que concerne a princípios de segurança em sistemas operativos, a proteção da memória prevê:
+Pergunta: [Teste Modelo 24/25 Q.I.III] No que concerne a princípios de segurança em sistemas operativos, a proteção da memória prevê:
+A) o recurso à não hierarquização de chamadas de sistema
+B) a não utilização de chaves na memória paginada
+C) que um processo não aceda a memória não alocada, limitando que impacte outros programas em execução
+D) a utilização de discos não voláteis para armazenamento temporário
+Resposta: **C) que um processo não aceda a memória não alocada, limitando que impacte outros programas em execução.**
+Explicação: Definição direta de isolamento/proteção de memória.
+Fonte: Stuff-LSIRC/.../SO_Teste_Modelo.pdf, p. 2 Q.I.III; solucao_SO-Teste_Modelo_2024-2025_v3.pdf
+
+### [Q-061] [P1] [pergunta-mc] [OFICIAL] [Exame 24/25 Q.I.IV] Espaço lógico de 64 páginas (1024 bits cada) mapeado em 32 frames físicos. Quantos bits para endereço lógico e físico?
+Pergunta: [Exame 24/25 Q.I.IV] Espaço lógico de 64 páginas (1024 bits cada) mapeado em 32 frames físicos. Quantos bits para endereço lógico e físico?
+A) Lógico: 6; Físico: 5
+B) Lógico: 16; Físico: 15
+C) Lógico: 32; Físico: 16
+D) Lógico: 64; Físico: 32
+Resposta: **B) Lógico: 16; Físico: 15.**
+Explicação: Lógico: `log2(64) + log2(1024) = 6 + 10 = 16`; Físico: `log2(32) + log2(1024) = 5 + 10 = 15`.
+Fonte: Stuff-LSIRC/.../SO EXAME.pdf, p. 1 Q.I.IV; Exame_EN_SO_24_25.pdf
+
+### [Q-062] [P1] [pergunta-mc] [ALUNOS] [ESCOLHAS MULTIPLAS] Porque existem dois modos de execução no processador (Modo Utilizador e Modo Kernel)?
+Pergunta: [ESCOLHAS MULTIPLAS] Porque existem dois modos de execução no processador (Modo Utilizador e Modo Kernel)?
+A) Para acelerar a compilação de programas em Java
+B) Para impedir que processos executem instruções privilegiadas diretamente sem passar pelo SO
+C) Para eliminar a necessidade de memória virtual
+D) Para permitir acesso direto ao disco por qualquer aplicação
+Resposta: **B) Para impedir que processos executem instruções privilegiadas diretamente sem passar pelo SO.**
+Explicação: Instruções críticas só correm em Modo Kernel, invocadas via *system calls*.
+Fonte: Stuff-LSIRC/.../ESCOLHAS MULTIPLAS.pdf; Teorica/SO-T-01-Introducao_.pdf
+
+### [Q-063] [P1] [pergunta-mc] [ALUNOS] [ESCOLHAS MULTIPLAS] Qual algoritmo de escalonamento pode sofrer do 'efeito comboio' (convoy effect)?
+Pergunta: [ESCOLHAS MULTIPLAS] Qual algoritmo de escalonamento pode sofrer do 'efeito comboio' (convoy effect)?
+A) Round-Robin
+B) SRTF
+C) FCFS (First-Come, First-Served)
+D) Prioridades preemptivo
+Resposta: **C) FCFS (First-Come, First-Served).**
+Explicação: Um processo CPU-bound longo à frente retém o CPU e atrasa todos os processos curtos atrás dele.
+Fonte: Teorica/SO-T-02-Processos_old.pdf; Stuff-LSIRC/.../ESCOLHAS MULTIPLAS.pdf
+
+### [Q-064] [P1] [pergunta-mc] [ALUNOS] [ESCOLHAS MULTIPLAS] Qual técnica mitiga a starvation (míngua) no escalonamento por prioridades?
+Pergunta: [ESCOLHAS MULTIPLAS] Qual técnica mitiga a starvation (míngua) no escalonamento por prioridades?
+A) Compactação
+B) Aging (envelhecimento)
+C) Demand Paging
+D) Rollback
+Resposta: **B) Aging (envelhecimento).**
+Explicação: Aging aumenta gradualmente a prioridade de processos que esperam há muito tempo.
+Fonte: Teorica/SO-T-02-Processos_old.pdf; Pratica/PL_09.pdf
+
+### [Q-065] [P1] [pergunta-mc] [ALUNOS] [ESCOLHAS MULTIPLAS] Que tipo de fragmentação é eliminado pela paginação?
+Pergunta: [ESCOLHAS MULTIPLAS] Que tipo de fragmentação é eliminado pela paginação?
+A) Fragmentação interna
+B) Fragmentação externa
+C) Ambas (interna e externa)
+D) Nenhuma das anteriores
+Resposta: **B) Fragmentação externa.**
+Explicação: Qualquer frame livre pode albergar qualquer página, eliminando buracos externos (mas mantém interna na última página).
+Fonte: Teorica/SO-T-06-GestaoMemoria.pdf; Stuff-LSIRC/.../ESCOLHAS MULTIPLAS.pdf
+
+### [Q-066] [P2] [pergunta-mc] [ALUNOS] [ESCOLHAS MULTIPLAS] Que modelo de controlo de acesso associa permissões a funções organizacionais (ex.: Admin, Docente)?
+Pergunta: [ESCOLHAS MULTIPLAS] Que modelo de controlo de acesso associa permissões a funções organizacionais (ex.: Admin, Docente)?
+A) DAC
+B) MAC
+C) RBAC
+D) ABAC
+Resposta: **C) RBAC (Role-Based Access Control).**
+Explicação: DAC = dono decide; MAC = política central obrigatória; ABAC = atributos.
+Fonte: Teorica/SO-T-08-Princípios de Segurança.pdf
+
+### [Q-067] [P1] [pergunta-mc] [OFICIAL] [Grupo 23 / PL_07] Em Java, chamar `wait()` fora de um bloco `synchronized` sobre o mesmo objeto provoca:
+Pergunta: [Grupo 23 / PL_07] Em Java, chamar `wait()` fora de um bloco `synchronized` sobre o mesmo objeto provoca:
+A) Deadlock silencioso
+B) `NullPointerException`
+C) `IllegalMonitorStateException`
+D) A thread continua sem bloquear
+Resposta: **C) `IllegalMonitorStateException`.**
+Explicação: A thread tem de ser detentora do monitor intrínseco do objeto antes de chamar `wait()`, `notify()` ou `notifyAll()`.
+Fonte: Pratica/PL_07 - Ficha Prática 7.pdf; so_grupo23/java/src/queue/TaskQueue.java

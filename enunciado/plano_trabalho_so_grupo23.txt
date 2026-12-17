@@ -1,0 +1,250 @@
+================================================================================
+PLANO DE TRABALHO, ESTRUTURA E GUIA DE ESTUDO - SISTEMAS OPERATIVOS (2026/2027)
+Grupo 23 | Linguagem: C (POSIX pthreads, mutexes e semaforos) - Versao Otimizada
+Repositorio: https://gitlab.com/so-grupo-23/so-tp
+Entrega: grupo23.zip via Moodle ate 16 de dezembro de 2026 as 23:55
+================================================================================
+
+--------------------------------------------------------------------------------
+1. RESUMO DOS REQUISITOS E DECISOES DE ENGENHARIA (VERSAO EM C)
+--------------------------------------------------------------------------------
+- Objetivo: Sistema concorrente produtor-consumidor com fila partilhada de
+  capacidade limitada, implementado manualmente em C.
+- Proibicao critica: NAO usar bibliotecas ou estruturas que implementem
+  automaticamente o mecanismo produtor-consumidor.
+- Mecanismos obrigatorios em C (seccao 3.1 do enunciado e SO-T-04):
+    * Threads POSIX: <pthread.h> (pthread_t, pthread_create, pthread_join).
+    * Exclusao mutua: pthread_mutex_t (init, lock, unlock, destroy).
+    * Semaforos POSIX: <semaphore.h> (sem_t, sem_init, sem_wait, sem_post,
+      sem_destroy) para controlar espacos livres (empty_slots) e tarefas
+      disponiveis (full_slots) sem espera ativa (busy-waiting).
+    * Medicao de tempo: clock_gettime(CLOCK_MONOTONIC, ...) em <time.h>.
+- Ambiente e portabilidade:
+    * Windows: usar WSL (Ubuntu) com gcc e make (recomendado).
+    * Linux: suporte nativo direto.
+    * macOS (aviso importante): a Apple desativou sem_init() (devolve ENOSYS).
+      Se algum elemento usar Mac, deve correr numa VM/contentor Linux ou usar um
+      pequeno wrapper compativel com sem_open() no task_queue.
+- Cinco decisoes tecnicas que elevam a qualidade do projeto:
+    1. Zero contencao artificial no SystemStats:
+       - IDs unicos de 1..N atribuidos por passo deterministico em cada produtor
+         (id = producer_id + 1 + i * num_producers), sem lock global por tarefa.
+       - Cada produtor e consumidor acumula contadores locais na stack durante o
+         ciclo e consolida uma unica vez em SystemStats (com mutex) no fim da
+         thread. Assim os tempos dos 4 cenarios medem apenas o desempenho real
+         da fila e das threads.
+    2. Checksum matematico + protecao contra otimizacao -O2 + flags uteis:
+       - SystemStats acumula a soma dos resultados processados (checksum). Isto
+         impede o gcc -O2 de apagar o calculo por dead-code elimination e prova
+         matematicamente no relatorio que todas as tarefas 1..N foram
+         processadas exatamente uma vez (o checksum e igual nos 4 cenarios).
+       - Flag --verbose para imprimir cada tarefa e resultado em testes pequenos
+         (cumpre a apresentacao do resultado sem degradar os benchmarks).
+       - Flag --work <iteracoes> para simular tarefas leves vs pesadas e mostrar
+         no relatorio a diferenca entre overhead de sincronizacao e speedup real.
+    3. Demonstracao de Race Condition integrada no proprio SystemStats:
+       - No modo --race-demo, os consumidores atualizam stats->processed_count++
+         a cada tarefa SEM mutex (evidencia incongruencia de dados / perda de
+         incrementos) vs COM pthread_mutex_t (valor exato).
+    4. Robustez POSIX:
+       - Divisao exata com resto nos produtores: base = total / P, mais +1 para
+         producer_id < (total % P), para nunca perder tarefas em totais impares.
+       - Protecao contra sinais em sem_wait: repetir enquanto errno == EINTR.
+    5. Terminologia alinhada com os slides da disciplina (ver Seccao 5).
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE DIRETORIOS DO PROJETO (so-tp)
+--------------------------------------------------------------------------------
+Separacao 1-para-1 com a tabela do enunciado (zero conflitos de Git entre os 4
+elementos do grupo):
+
+so-tp/
+├── include/
+│   ├── task.h
+│   ├── task_queue.h
+│   ├── producer.h
+│   ├── consumer.h
+│   ├── system_stats.h
+│   └── race_demo.h
+├── src/
+│   ├── task.c
+│   ├── task_queue.c
+│   ├── producer.c
+│   ├── consumer.c
+│   ├── system_stats.c
+│   ├── race_demo.c
+│   └── main.c
+├── Makefile
+├── .gitignore
+└── README.md
+
+Conteudo recomendado para o .gitignore:
+    build/
+    bin/
+    *.o
+    so_tp
+    so_tp.exe
+    .DS_Store
+    Thumbs.db
+
+--------------------------------------------------------------------------------
+3. DIVISAO DE TRABALHO POR PESSOA (PARA 4 ELEMENTOS)
+--------------------------------------------------------------------------------
+Nota: Se o grupo tiver 2 ou 3 elementos, basta agrupar modulos (ex.: para 3
+pessoas, juntar Pessoa 2 + parte da Pessoa 4; para 2 pessoas, A faz 1+2 e B faz
+3+4).
+
+>>> PESSOA 1: Nucleo de Dados e Fila Sincronizada (task + task_queue)
+  [Codigo]
+  - include/task.h e src/task.c:
+      * struct Task { int id; int value; };
+      * unsigned long long task_process(const Task *t, int work_iters): calcula
+        o quadrado (e iteracoes extra se work_iters > 1 para testes de carga).
+  - include/task_queue.h e src/task_queue.c:
+      * Buffer circular dinamico (Task *buffer, capacity, head, tail, count,
+        closed) + pthread_mutex_t mutex + sem_t empty_slots, full_slots.
+      * Helper estatico sem_wait_safe(sem_t *s) que trata errno == EINTR.
+      * task_queue_push(TaskQueue *q, Task task):
+        sem_wait_safe(&empty_slots) -> pthread_mutex_lock -> inserir no buffer
+        circular -> pthread_mutex_unlock -> sem_post(&full_slots).
+      * task_queue_pop(TaskQueue *q, Task *out):
+        sem_wait_safe(&full_slots) -> pthread_mutex_lock -> se count == 0 e
+        closed == 1, fazer unlock e devolver 0; caso contrario retirar tarefa,
+        fazer unlock, sem_post(&empty_slots) e devolver 1.
+      * task_queue_close(TaskQueue *q, int num_consumers):
+        marcar closed = 1 sob mutex e executar sem_post(&full_slots)
+        num_consumers vezes para acordar todos os consumidores em espera.
+      * task_queue_destroy(TaskQueue *q): free(buffer), pthread_mutex_destroy e
+        sem_destroy.
+  [Relatorio]
+  - Arquitetura do buffer circular, semaforos e mutex POSIX, prevencao de
+    impasse (ordem estrita: sem_wait antes de pthread_mutex_lock) e fecho
+    controlado sem perda de tarefas pendentes.
+  [Estudo prioritario para a prova]
+  - SO-T-04 (semaforos e exclusao mutua), SO-T-05 (impasse e 4 condicoes de
+    Coffman), PL_06 e PL_08.
+
+>>> PESSOA 2: Threads Produtoras e Consumidoras (producer + consumer)
+  [Codigo]
+  - include/producer.h e src/producer.c:
+      * struct ProducerArgs (producer_id, num_producers, tasks_to_produce,
+        TaskQueue *queue, SystemStats *stats).
+      * void *producer_thread(void *arg): gera tasks_to_produce tarefas com ID
+        deterministico unico (id = producer_id + 1 + i * num_producers, value =
+        id), insere com task_queue_push(), conta localmente quantas produziu e
+        regista o total em SystemStats no fim.
+  - include/consumer.h e src/consumer.c:
+      * struct ConsumerArgs (consumer_id, work_iters, verbose, TaskQueue *queue,
+        SystemStats *stats).
+      * void *consumer_thread(void *arg): ciclo while (task_queue_pop(q, &t)),
+        calcula res = task_process(&t, work_iters), imprime se verbose == 1,
+        acumula contagem local e soma local (checksum), e consolida uma unica
+        vez em SystemStats antes de sair.
+  [Relatorio]
+  - Criacao, execucao e terminacao de threads (pthread_create, struct de
+    argumentos via void *, pthread_join), divisao exata com resto entre
+    produtores e prova de consistencia via checksum.
+  [Estudo prioritario para a prova]
+  - PL_03, PL_04, Processos-Threads-SO-RMO.pdf (processos vs threads, estados e
+    memoria partilhada).
+
+>>> PESSOA 3: Estatisticas e Demonstracao de Race Condition (system_stats + race_demo)
+  [Codigo]
+  - include/system_stats.h e src/system_stats.c:
+      * struct SystemStats com pthread_mutex_t mutex, total_produced,
+        total_processed, unsigned long long checksum, double elapsed_ms e array
+        int *processed_by_consumer (alocado com calloc).
+      * Funcoes: stats_init, stats_add_produced, stats_add_consumer_summary,
+        stats_increment_unsafe (sem mutex, para demonstracao),
+        stats_increment_safe (com mutex), stats_print e stats_destroy.
+  - include/race_demo.h e src/race_demo.c:
+      * Corre duas execucoes concorrentes sobre o SystemStats (ex.: 4 threads ou
+        2 consumidores com 200 000 atualizacoes):
+        1) Sem sincronizacao (stats_increment_unsafe) -> evidencia incongruencia
+           de dados (valor final inferior ao esperado).
+        2) Com pthread_mutex_t (stats_increment_safe) -> resultado exato.
+  [Relatorio]
+  - Identificacao, demonstracao com resultados reais e resolucao da situacao de
+    competicao (race condition) sobre SystemStats; explicar porque a operacao de
+    incremento (ler-modificar-escrever) nao e atomica.
+  [Estudo prioritario para a prova]
+  - Ficha Pratica 5 (situacoes de competicao), SO-T-04 (slides 5-8:
+    incongruencia de dados e seccao critica) e PL_08.
+
+>>> PESSOA 4: Orquestracao, Makefile, Experiencias, README e Entrega (main + testes + ZIP)
+  [Codigo]
+  - src/main.c:
+      * Modos de linha de comandos:
+        ./so_tp <produtores> <consumidores> <totalTarefas> <capacidade> [--verbose] [--work N]
+        ./so_tp --scenarios <totalTarefas> <capacidade> [--work N]
+        ./so_tp --race-demo
+      * Sequencia rigorosa: validar argumentos -> stats_init e task_queue_init
+        -> iniciar relogio (CLOCK_MONOTONIC) -> pthread_create (produtores e
+        consumidores) -> pthread_join (produtores) -> task_queue_close ->
+        pthread_join (consumidores) -> parar relogio -> stats_print -> destroy.
+  - Makefile com flags: -Wall -Wextra -Werror -O2 -pthread -Iinclude.
+  [Experiencias e Relatorio]
+  - Executar os 4 cenarios obrigatorios (1P/1C, 2P/1C, 1P/2C, 2P/2C) varias
+    vezes (ex.: 5 repeticoes para media) tanto com carga leve (--work 1) como
+    com carga moderada (ex.: --work 500) para enriquecer a analise.
+  - Validar zero fugas de memoria com valgrind --leak-check=full.
+  - Construir tabelas comparativas, calcular speedup (S = T_1P1C / T_cenario) e
+    discutir contencao no mutex/semaforos, comutacao de contexto e equilibrio
+    entre consumidores.
+  - Rever o README.md final e empacotar grupo23.zip.
+  [Estudo prioritario para a prova]
+  - SO-T-02 (rendimento, utilizacao do CPU, comutacao de contexto), SO-T-05 e
+    PL_09 (mingua / starvation e overhead de sincronizacao).
+
+--------------------------------------------------------------------------------
+4. TERMINOLOGIA EXATA DAS AULAS (USAR NO RELATORIO E NA PROVA ESCRITA)
+--------------------------------------------------------------------------------
+Usar estes termos exatos dos PDFs de Teorica e Pratica valoriza a avaliacao:
+  - Situacao de competicao (race condition) e Incongruencia de dados (SO-T-04)
+  - Seccao critica e Exclusao mutua (SO-T-04, Ficha Pratica 5)
+  - Espera ativa (busy-waiting) vs bloqueio por semaforo/monitor (PL_07)
+  - Impasse (deadlock) e as 4 condicoes de Coffman:
+      1) Exclusao mutua
+      2) Retencao e espera (hold and wait)
+      3) Nao preempcao
+      4) Espera circular (SO-T-05)
+  - Mingua (starvation) (SO-T-05, PL_09)
+  - Rendimento (throughput), Utilizacao do CPU e Comutacao de contexto (SO-T-02)
+
+--------------------------------------------------------------------------------
+5. CHECKLIST DE ESTUDO OBRIGATORIO PARA TODOS (PROVA ESCRITA INDIVIDUAL)
+--------------------------------------------------------------------------------
+Nota importante: Na prova escrita individual, as perguntas gerais da unidade
+curricular baseiam-se nas fichas (Java) e na teorica (pseudocodigo), além de
+perguntas sobre o vosso trabalho em C. Todos devem dominar ambos:
+  1. Diferenca entre processo e thread (espaco de enderecamento vs memoria
+     partilhada).
+  2. Equivalencia entre o vosso codigo C e o Java dado nas aulas:
+     - pthread_create / pthread_join  <->  Thread.start() / Thread.join()
+     - pthread_mutex_t                <->  synchronized / Semaphore(1)
+     - sem_wait() / sem_post()        <->  Semaphore.acquire() / release()
+  3. Porque e que counter++ causa incongruencia de dados sem exclusao mutua.
+  4. Porque a ordem tem de ser SEMPRE sem_wait() antes de pthread_mutex_lock()
+     (quebra a condicao de retencao e espera / espera circular que causaria
+     impasse).
+  5. Como task_queue_close() garante terminacao controlada sem perder tarefas
+     pendentes nem deixar consumidores bloqueados em sem_wait().
+  6. Porque e que em tarefas muito curtas (--work 1) o overhead de sincronizacao
+     e comutacao de contexto pode impedir ganhos com mais threads, enquanto em
+     tarefas com mais calculo (--work 500) 2 consumidores aproximam o speedup de
+     2x.
+
+--------------------------------------------------------------------------------
+6. PLANO DE DATAS ATE A ENTREGA (16 DE DEZEMBRO DE 2026)
+--------------------------------------------------------------------------------
+- Fase 1 (Dias 6-8 dez):  Implementar include/, src/ e Makefile; compilar limpo
+                          sem avisos (-Wall -Wextra).
+- Fase 2 (Dias 9-10 dez): Correr os 4 cenarios (--work 1 e --work 500) +
+                          --race-demo, confirmar checksum igual em todos os
+                          cenarios e validar memoria com valgrind.
+- Fase 3 (Dias 11-13 dez): Redigir o relatorio tecnico com a terminologia das
+                           aulas, tabelas de tempos e analise critica.
+- Fase 4 (Dias 14-15 dez): Revisao cruzada do codigo C + revisao das equivalencias
+                           Java das fichas para a prova; gerar e testar
+                           grupo23.zip numa pasta limpa.
+- Fase 5 (Ate 16 dez 23:55): Submeter grupo23.zip no Moodle com antecedencia.

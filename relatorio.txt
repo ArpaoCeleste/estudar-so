@@ -1,0 +1,114 @@
+Resumo
+
+O presente relatório descreve o desenvolvimento, a sincronização e a validação experimental de um sistema concorrente de processamento de tarefas em Java, baseado no problema clássico Produtor-Consumidor com fila partilhada de capacidade limitada. A solução foi implementada sem recurso a estruturas sincronizadas automáticas, utilizando apenas mecanismos base da linguagem (Thread, Runnable, synchronized, wait, notifyAll e Semaphore). São ainda apresentados a demonstração e resolução de uma situação de competição (race condition) sobre uma variável partilhada e os resultados comparativos dos quatro cenários experimentais definidos no enunciado.
+
+Palavras-chave: Concorrência, Produtor-Consumidor, Threads, Sincronização, Race Condition, Java.
+
+
+1. Introdução
+
+1.1 Propósito do documento
+O presente documento descreve a arquitetura, os mecanismos de sincronização e a validação experimental do sistema concorrente de processamento de tarefas (modelo Produtor-Consumidor) desenvolvido em Java no âmbito da unidade curricular de Sistemas Operativos (2026/2027). Apresenta ainda a demonstração e resolução de uma situação de competição (race condition) sobre uma variável partilhada, bem como a análise comparativa de desempenho nos quatro cenários definidos no enunciado.
+
+1.2 Âmbito e Objetivos
+O sistema simula várias threads produtoras que geram tarefas (identificador único e valor inteiro) e colocam-nas numa fila circular de capacidade limitada, enquanto várias threads consumidoras retiram as tarefas, calculam o quadrado do respetivo valor e registam os resultados em estatísticas globais.
+Os objetivos principais do trabalho são:
+- Criar, executar, nomear e terminar threads de forma controlada.
+- Implementar manualmente uma fila limitada com sincronização baseada em monitores (synchronized, wait e notifyAll).
+- Identificar, demonstrar e resolver uma situação de competição (race condition) com synchronized e Semaphore(1).
+- Analisar o impacto do número de threads no desempenho e confirmar a ausência de perdas, duplicações e deadlocks.
+
+1.3 Definições, acrónimos e abreviaturas
+[Inserir Tabela 1 - Definições, acrónimos e abreviaturas]
+- JVM: Java Virtual Machine, ambiente de execução onde correm as threads Java.
+- Thread: Linha de execução concorrente dentro de um processo que partilha memória com as restantes.
+- Monitor: Mecanismo de sincronização em Java (synchronized, wait, notifyAll) que garante exclusão mútua e sinalização.
+- Semáforo (Semaphore): Primitiva de sincronização baseada em permissões (acquire e release) usada para controlar acessos a secções críticas.
+- Race Condition: Situação de competição em que o resultado depende da ordem de execução das threads sobre dados partilhados.
+- Deadlock: Impasse em que duas ou mais threads ficam bloqueadas à espera umas das outras indefinidamente.
+- Poison Pill: Tarefa sentinela única usada para sinalizar a terminação controlada das threads consumidoras.
+- Checksum: Soma de controlo dos quadrados calculados, usada para validar que nenhuma tarefa foi perdida ou duplicada.
+
+1.4 Referências
+- M. Gomes e R. Salles, "Trabalho Prático de Sistemas Operativos 2026/2027", ESTG – Politécnico do Porto, nov. 2026.
+- Material de Apoio da UC de Sistemas Operativos: Fichas Práticas (PL_04 a PL_08) e Diapositivos Teóricos (SO-T-02 a SO-T-05), ESTG – Politécnico do Porto.
+- Oracle, "Java Platform, Standard Edition API Specification (Thread, Object, Semaphore)", 2024.
+
+1.5 Estrutura do documento
+- Capítulo 1 – Introdução: Enquadra o propósito, o âmbito, os objetivos e o glossário base do trabalho.
+- Capítulo 2 – Design e Implementação da Solução: Descreve a arquitetura em pacotes, a sincronização na TaskQueue e a terminação controlada.
+- Capítulo 3 – Resultados e Análise Experimental: Apresenta o cenário de validação, os resultados da RaceConditionDemo, os quatro cenários obrigatórios e a reflexão crítica.
+- Capítulo 4 – Instruções de Compilação e Execução: Indica os comandos necessários para compilar e executar a aplicação.
+- Capítulo 5 – Conclusão: Sintetiza os resultados alcançados.
+
+
+2. Design e Implementação da Solução
+
+2.1 Arquitetura e Classes
+A aplicação foi estruturada em pacotes Java simples, sem recurso a estruturas sincronizadas automáticas como BlockingQueue:
+
+- Task (java/src/model/Task.java): Tarefa imutável (id, value); process() calcula (long) value * value.
+- TaskQueue (java/src/queue/TaskQueue.java): Fila circular limitada (Task[]) sincronizada com synchronized, wait() e notifyAll().
+- Producer (java/src/worker/Producer.java): Runnable que gera tarefas em [startValue, endValue] e regista o total no finally.
+- Consumer (java/src/worker/Consumer.java): Runnable que processa tarefas, acumula checksum local e para com POISON_PILL.
+- SystemStats (java/src/stats/SystemStats.java): Regista de forma sincronizada totais, checksum, distribuição e tempo (System.nanoTime).
+- RaceConditionDemo (java/src/demo/RaceConditionDemo.java): Demonstra a race condition em totalProcessed e compara synchronized vs Semaphore(1).
+- Main (java/src/Main.java): Valida parâmetros, orquestra os 4 cenários, envia as POISON_PILL e corre a demo.
+
+[Inserir Figura 1 - Fluxo de execução: Produtores -> TaskQueue (Monitor) -> Consumidores -> SystemStats]
+
+2.2 Mecanismos de Sincronização na TaskQueue
+Na classe TaskQueue, os métodos put(Task) e take() são declarados como synchronized sobre a própria instância:
+- Em put(Task): enquanto (tamanho == capacidade), a thread produtora suspende em wait().
+- Em take(): enquanto (tamanho == 0), a thread consumidora suspende em wait().
+A guarda em ciclo while (em vez de if) protege contra falsos despertares e contra alterações de estado antes de a thread readquirir o monitor. Recorre-se a notifyAll() em vez de notify() porque produtores e consumidores partilham o mesmo objeto monitor, impedindo que uma notificação acorde apenas uma thread da mesma classe e provoque bloqueio permanente.
+
+2.3 Terminação Controlada e Prevenção de Deadlock
+A classe Main aguarda o término de todos os produtores através de join() e só depois insere exatamente numConsumidores referências únicas de Consumer.POISON_PILL na fila. Cada consumidor verifica a condição de paragem por referência (task == POISON_PILL), assegurando que todas as tarefas pendentes são processadas antes de terminar e que nenhuma tarefa normal com id negativo encerra o consumidor por engano. Em caso de interrupção externa durante o envio das poison pills, a Main interrompe os consumidores para evitar bloqueio permanente. Não ocorre deadlock porque nenhuma thread retém um monitor enquanto aguarda pela aquisição de outro lock, quebrando as condições de retenção e espera e de espera circular.
+
+
+3. Resultados e Análise Experimental
+
+3.1 Cenário de Validação
+As experiências foram executadas em ambiente Windows com OpenJDK 22.0.2 (64-Bit Server VM). Em todos os quatro cenários foram mantidos constantes os parâmetros de carga: total de 10 000 tarefas e capacidade da fila de 20 elementos. A consistência foi validada automaticamente comparando o total produzido, o total processado e o checksum dos quadrados com o valor teórico esperado (expectedChecksum).
+
+3.2 Demonstração e Resolução de Race Condition
+Executou-se a classe RaceConditionDemo com 4 threads concorrentes e 250 000 incrementos por thread (total esperado: 1 000 000) sobre a variável partilhada totalProcessed:
+
+[Inserir Tabela 3 - Comparação da RaceConditionDemo]
+- Sem sincronização (incrementProcessedUnsafe): Obtido = 534 275 | Perdidos = 465 725 | Consistente = false | Tempo = 16,688 ms
+- Com synchronized (incrementProcessedSafe): Obtido = 1 000 000 | Perdidos = 0 | Consistente = true | Tempo = 26,864 ms
+- Com Semaphore(1) (semáforo binário): Obtido = 1 000 000 | Perdidos = 0 | Consistente = true | Tempo = 17,468 ms
+
+A operação totalProcessed++ não é atómica (decompõe-se em leitura, soma e escrita). Sem sincronização, a intercalação entre threads causou a perda de 465 725 atualizações. Tanto o método synchronized como o Semaphore(1) (com acquire() antes da secção crítica e release() no bloco finally) eliminaram totalmente as perdas, garantindo 1 000 000 de incrementos exatos.
+
+3.3 Análise dos Quatro Cenários
+[Inserir Tabela 4 - Resultados dos quatro cenários (10 000 tarefas, fila = 20)]
+- Cenário 1 (1P / 1C): Produzidas = 10 000 | Processadas = 10 000 | Distribuição: C1 = 10 000 | Consistente = true | Tempo = 13,594 ms
+- Cenário 2 (2P / 1C): Produzidas = 10 000 | Processadas = 10 000 | Distribuição: C1 = 10 000 | Consistente = true | Tempo = 5,231 ms
+- Cenário 3 (1P / 2C): Produzidas = 10 000 | Processadas = 10 000 | Distribuição: C1 = 4842, C2 = 5158 | Consistente = true | Tempo = 4,691 ms
+- Cenário 4 (2P / 2C): Produzidas = 10 000 | Processadas = 10 000 | Distribuição: C1 = 5042, C2 = 4958 | Consistente = true | Tempo = 7,015 ms
+
+[Inserir Figura 2 - Captura de ecrã da execução de java -cp java/bin Main]
+
+3.4 Reflexão Crítica dos Resultados
+Todos os cenários mantiveram 100% de consistência (Consistente: true), confirmando ausência de perdas ou duplicações. A passagem de 1P/1C (13,594 ms) para 2P/1C (5,231 ms) e 1P/2C (4,691 ms) reduziu significativamente o tempo de execução devido ao paralelismo entre produção e consumo.
+No cenário 4 (2P/2C, 7,015 ms), o tempo aumentou face a 1P/2C apesar de existirem mais threads. Este comportamento é esperado: o processamento de cada tarefa (value * value) dura apenas alguns nanossegundos, pelo que colocar 4 threads a disputar o mesmo monitor da TaskQueue (capacidade 20) aumenta a contenção pelo lock e o número de trocas de contexto (context switches), superando o ganho de paralelismo. Adicionalmente, nos testes de stress prolongados (incluindo filas de capacidade 1 e até 100 produtores/100 consumidores), a aplicação manteve estabilidade de memória e zero deadlocks.
+
+
+4. Instruções de Compilação e Execução
+
+A partir da raiz do projeto:
+- Compilar:
+  javac -d java/bin -sourcepath java/src java/src/Main.java
+- Executar os 4 cenários obrigatórios e a demonstração de Race Condition:
+  java -cp java/bin Main
+- Executar cenário personalizado:
+  java -cp java/bin Main <produtores> <consumidores> <totalTarefas> <capacidadeFila> [--verbose]
+- Executar apenas a demonstração de Race Condition:
+  java -cp java/bin demo.RaceConditionDemo
+
+
+5. Conclusão
+
+A solução desenvolvida cumpre todos os requisitos do enunciado utilizando exclusivamente mecanismos base da linguagem Java (Thread, Runnable, synchronized, wait, notifyAll e Semaphore). A arquitetura modular garantiu separação clara de responsabilidades, enquanto os testes experimentais comprovaram a fiabilidade da fila limitada, a terminação controlada sem deadlocks, a eliminação completa de race conditions e o compromisso real entre paralelismo e contenção de sincronização.

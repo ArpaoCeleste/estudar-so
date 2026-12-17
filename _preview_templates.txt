@@ -1,0 +1,170 @@
+﻿=== ESTG_Modelo_Relatorio_AAS.docx ===
+--- word/document.xml ---
+4133610600614
+escola 
+superior
+de tecnologia
+e gestão
+POLITÉCNICO
+DO PORTO
+CTeSP
+Curso Técnico Superior Profissional 
+ÁREA DE ESPECIALIZAÇÃO
+Título
+Designação do Grupo: Nome dos Alunos
+2019-2020
+-107950-39941500
+ 
+Introdução
+Propósito do documento
+Inserir texto estilo normal …
+Âmbito do sistema
+Definições, acrónimos e abreviaturas
+Referências
+Resenha do resto do documento
+(resumo e organização do resto do documento)
+Descrição geral
+Perspetiva do produto
+Interface com utilizador
+Interfaces de hardware, software e de comunicações
+Funções do produto
+Características dos utilizadores
+Caraterização dos utilizadores
+(pode não ser o cliente!)
+Restrições gerais
+Assunções e dependências
+Requisitos específicos
+Requisitos funcionais
+Requisitos não funcionais
+Requisitos da interface com o utilizador
+Funcionalidade
+Interfaces externas
+Requisitos de desempenho
+Restrições de conceção 
+Atributos do sistema
+Características de qualidade
+Apêndices
+Inserir texto…
+Índice
+ TOC \o "1-3" \h \z \u 1.Introdução PAGEREF _Toc28531495 \h 1
+1.1.Propósito do documento PAGEREF _Toc28531496 \h 1
+1.2.Âmbito do sistema PAGEREF _Toc28531497 \h 1
+1.3.Definições, acrónimos e abreviaturas PAGEREF _Toc28531498 \h 1
+1.4.Referências PAGEREF _Toc28531499 \h 1
+1.5.Resenha do resto do documento PAGEREF _Toc28531500 \h 1
+2.Descrição geral PAGEREF _Toc28531501 \h 2
+2.1.Perspetiva do produto PAGEREF _Toc28531502 \h 2
+2.1.1.Interface com utilizador PAGEREF _Toc28531503 \h 2
+2.1.2.Interfaces de hardware, software e de comunicações PAGEREF _Toc28531504 \h 2
+2.2.Funções do produto PAGEREF _Toc28531505 \h 2
+2.3.Características dos utilizadores PAGEREF _Toc28531506 \h 2
+2.3.1.Caraterização dos utilizadores PAGEREF _Toc28531507 \h 2
+2.4.Restrições gerais PAGEREF _Toc28531508 \h 2
+2.5.Assunções e dependências PAGEREF _Toc28531509 \h 2
+3.Requisitos específicos PAGEREF _Toc28531510 \h 3
+3.1.Requisitos funcionais PAGEREF _Toc28531511 \h 3
+3.2.Requisitos não funcionais PAGEREF _Toc28531512 \h 3
+3.3.Requisitos da interface com o utilizador PAGEREF _Toc28531513 \h 3
+3.4.Funcionalidade PAGEREF _Toc28531514 \h 3
+3.5.Interfaces externas PAGEREF _Toc28531515 \h 3
+3.6.Requisitos de desempenho PAGEREF _Toc28531516 \h 3
+3.7.Restrições de conceção PAGEREF _Toc28531517 \h 3
+3.8.Atributos do sistema PAGEREF _Toc28531518 \h 3
+3.9.Características de qualidade PAGEREF _Toc28531519 \h 3
+4.Apêndices PAGEREF _Toc28531520 \h 4
+5.Índice PAGEREF _Toc28531521 \h 5
+=== ESTG_Modelo_Relatorio_AAS_anotado.docx ===
+--- word/document.xml ---
+4133610600614
+escola 
+superior
+de tecnologia
+e gestão
+POLITÉCNICO
+DO PORTO
+CTeSP
+Curso Técnico Superior Profissional 
+ÁREA DE ESPECIALIZAÇÃO
+Título
+Designação do Grupo: Nome dos Alunos
+20XX-20XX
+-107950-39941500
+ 
+Introdução
+Propósito do documento
+Fazer um resumo executivo do documento. Explicar qual a motivação (a pedido do cliente, por iniciativa própria, …), o que é descrito no documento de forma genérica.
+Âmbito do sistema
+Qual a proposta de valor do sistema que irá ser desenvolvido. Para quem será uma mais-valia, o que ganham os utilizadores com este sistema, que tipo de proveitos podem ser obtidos (financeiros, produtividade, etc.
+Definições, acrónimos e abreviaturas
+Apresentar uma lista de todas as definições, acrónimos e abreviaturas que sejam usadas no documento. Tudo o que seja necessário para compreender o texto.
+Referências
+Lista de referências usadas para elaborar este trabalho (livros, slides, documentos fornecidos, …)
+Resenha do resto do documento
+Explicar a organização do resto do documento. Onde é suposto obter a informação, que tipo de linguagem e diagramas são usados. Tudo o que permita ao leitor entender a estrutura do documento.
+Descrição geral
+Perspetiva do produto
+Interface com utilizador
+Descrever como será desenvolvida a interface com o utilizador (aplicação web, aplicação móvel, outras)
+Apresentar Mockups, Wireframes, outros
+Interfaces de hardware, software e de comunicações
+Caso existam interfaces com outros sistemas ou dispositivos, devem ser descritos neste tópico. Que tipos de interfaces serão usadas (API, troca de mensagens, gateway de mensagens, etc.)
+Funções do produto
+Descrição pormenorizada das funções do produto. O que deve cumprir na perspetiva do cliente ou dos utilizadores. Quais os objetivos principais.
+Características dos utilizadores
+Caraterização dos utilizadores
+(pode não ser o cliente!)
+Descrever os atores do sistema
+Apresentar o digrama de casos de uso (pelo menos a parte dos atores)
+Restrições gerais
+Caso existam restrições no sistema, sejam elas de acesso ao sistema ou algo que não pode ser cumprido por falta de conhecimento. 
+Assunções e dependências
+Requisitos específicos
+Requisitos funcionais
+Resumo dos requisitos que resultaram da elicitação e que serão enviados num documento próprio (quadros de elicitação de requisitos)
+Requisitos não funcionais
+Resumo dos requisitos que resultaram da elicitação
+Requisitos da interface com o utilizador
+Resumo dos requisitos que resultaram da elicitação
+Mockups usados para validar alguns requisitos (usabilidade, tamanho dos ecrãs, cores, …)
+Funcionalidade
+Diagramas de Casos de Uso, atividades, estados e respetivas explicações do seu conteúdo
+Interfaces externas
+Diagramas de Sequência e Colaboração e respetivas explicações do seu conteúdo
+Requisitos de desempenho
+Explicitar os requisitos que o sistema deve cumprir em termos de desempenho e de utilização (Ex: número de utilizadores simultâneos, tempo máximo de resposta, velocidade de download ou upload de imagens e vídeos, …)
+Restrições de conceção 
+Caso existam restrições na conceção do sistema, por falta de condições ou de conhecimento não pode ser cumprido por falta de conhecimento. 
+Atributos do sistema
+Diagramas de Classes e Objetos e respetivas explicações do seu conteúdo
+Caraterísticas de qualidade
+Caraterísticas que conferem qualidade ao sistema, como por exemplo, protocolos seguros para a transmissão da informação, cifra das senhas, algoritmos de negociação de chaves, ….
+Apêndices
+Documentos e textos que possam ter interesse para explorar mais um determinado assunto e que possam ser referidos no texto do relatório como anexo.
+Índice
+ TOC \o "1-3" \h \z \u 1.Introdução PAGEREF _Toc28531495 \h 1
+1.1.Propósito do documento PAGEREF _Toc28531496 \h 1
+1.2.Âmbito do sistema PAGEREF _Toc28531497 \h 1
+1.3.Definições, acrónimos e abreviaturas PAGEREF _Toc28531498 \h 1
+1.4.Referências PAGEREF _Toc28531499 \h 1
+1.5.Resenha do resto do documento PAGEREF _Toc28531500 \h 1
+2.Descrição geral PAGEREF _Toc28531501 \h 2
+2.1.Perspetiva do produto PAGEREF _Toc28531502 \h 2
+2.1.1.Interface com utilizador PAGEREF _Toc28531503 \h 2
+2.1.2.Interfaces de hardware, software e de comunicações PAGEREF _Toc28531504 \h 2
+2.2.Funções do produto PAGEREF _Toc28531505 \h 2
+2.3.Características dos utilizadores PAGEREF _Toc28531506 \h 2
+2.3.1.Caraterização dos utilizadores PAGEREF _Toc28531507 \h 2
+2.4.Restrições gerais PAGEREF _Toc28531508 \h 2
+2.5.Assunções e dependências PAGEREF _Toc28531509 \h 2
+3.Requisitos específicos PAGEREF _Toc28531510 \h 3
+3.1.Requisitos funcionais PAGEREF _Toc28531511 \h 3
+3.2.Requisitos não funcionais PAGEREF _Toc28531512 \h 3
+3.3.Requisitos da interface com o utilizador PAGEREF _Toc28531513 \h 3
+3.4.Funcionalidade PAGEREF _Toc28531514 \h 3
+3.5.Interfaces externas PAGEREF _Toc28531515 \h 3
+3.6.Requisitos de desempenho PAGEREF _Toc28531516 \h 3
+3.7.Restrições de conceção PAGEREF _Toc28531517 \h 3
+3.8.Atributos do sistema PAGEREF _Toc28531518 \h 3
+3.9.Características de qualidade PAGEREF _Toc28531519 \h 3
+4.Apêndices PAGEREF _Toc28531520 \h 4
+5.Índice PAGEREF _Toc28531521 \h 5

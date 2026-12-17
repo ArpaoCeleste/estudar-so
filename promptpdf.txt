@@ -1,0 +1,68 @@
+/goal MISSÃO: auditar, confirmar a 100% e melhorar o PDF de consulta `Folha_Consulta_SO_18Dez.pdf` contra TODO o material de Sistemas Operativos (LEI, ESTG / P.Porto, teste com consulta em papel a 18 de dezembro).
+
+SO      = "c:\Users\Sapo Gaming\LEI 1_2_ANO_1_SEMESTRE\SO"
+PDF     = "<SO>\Folha_Consulta_SO_18Dez.pdf"
+SCRATCH = pasta scratch desta conversa (ou "%TEMP%\so-pdf-audit"). Dentro dela cria "audit_pdf" (logs, img, scripts, backup).
+
+Trabalha de forma autónoma e contínua, SEM parar e SEM pedir confirmação.
+
+==================================================
+0. REGRAS DE OPERAÇÃO E RIGOR
+==================================================
+0.1 Autonomia total. Executa todas as fases sem parar a meio.
+0.2 Fontes SÃO SÓ DE LEITURA. Nunca modifiques, movas ou apagues nada em SO exceto atualizar `PDF` (fazendo primeiro backup de `PDF` para `SCRATCH\audit_pdf\backup`). Nada de git.
+0.3 Calcula SHA256 de todos os ficheiros de SO (exceto `PDF`) antes de começar (`hashes_antes.csv`) e volta a confirmar no fim (`0` alterações).
+0.4 Hierarquia de fontes e PRIORIDADE MÁXIMA:
+  ★ PRIORIDADE MÁXIMA — TESTES E EXERCÍCIOS DO ANO PASSADO: `SO\Stuff-LSIRC\2ºano\1ºsemestre\SO` (especialmente `RESUMOS SO\`, `teste\` e `Material Pedagógico\`):
+    - `Exame_EN_SO_24_25.pdf` (ATENÇÃO: PDF digitalizado sem texto -> renderizar TODAS as 4 páginas para PNG e ler visualmente!)
+    - `SO_Teste_Modelo.pdf` + `solucao_SO-Teste_Modelo_2024-2025_v3.pdf`
+    - `T-Exercícios Teórico-Práticos_2025_2026.pdf` + `T-Exercícios de Algoritmos de Escalonamento.pdf`
+    - `Exame_EN_Parte1_SO_22_23.pdf`, `Exame_EN_SO_16_17.pdf`, `SO EXAME.pdf`, `Algoritmo_do_Banqueiro-Exercicio.pdf`, `ESCOLHAS MULTIPLAS.pdf`
+    Objetivo obrigatório: TODA e qualquer pergunta que saiu nestes testes tem de estar coberta por uma fórmula, receita ou resposta pronta no `PDF`!
+  1) OFICIAL: slides `SO\Teorica`, fichas `SO\Pratica`, enunciado `SO\enunciado` e exames/soluções oficiais acima.
+  2) TRABALHO PRÁTICO: modelo geral do enunciado (`2026_2027_so_tp_v2.pdf`) e padrões Java do TP (`so_grupo23`). A prova é escrita individual sobre o modelo do TP (NÃO incluir números de linha internos, limites arbitrários ou tempos em ms específicos do portátil do grupo).
+  3) ALUNOS (`Stuff-LSIRC`): apontamentos/resoluções de alunos NÃO são oficiais; qualquer número ou resposta de aluno tem de ser recalculado por script ou confirmado nos slides oficiais (ignorar projetos de outros grupos como `trabalhoSO` e `so_grupo19`).
+0.5 PROIBIDO inventar números, regras ou definições. Todo o cálculo (bits lógico/físico, MMU direto e inverso, SRTF/RR/SJF/FCFS, Buddy 1 MB, Best/Worst/First-Fit, Algoritmo do Banqueiro) tem de ser verificado por script Python (`SCRATCH\audit_pdf\scripts\verifica_calculos.py`).
+0.6 Zero mojibake ("Ã¡", "Ã©", "Ã£", "Âº", "") e zero placeholders ("TODO", "TBD", "a completar").
+0.7 Higiene de processos: nunca usar `Stop-Process -Name` nem `taskkill /im`.
+
+==================================================
+1. FASE 1: EXTRAÇÃO E AUDITORIA DO PDF ATUAL
+==================================================
+1.1 Faz backup de `Folha_Consulta_SO_18Dez.pdf` para `SCRATCH\audit_pdf\backup`.
+1.2 Extrai o texto página a página de `Folha_Consulta_SO_18Dez.pdf` (PyMuPDF) e renderiza TODAS as páginas para PNG (`SCRATCH\audit_pdf\img\antes_p*.png`).
+1.3 Lê as imagens e o texto do PDF atual e verifica:
+  a) **Erros factuais ou numéricos:** cruza TODAS as fórmulas, números, Gantt, tabelas MMU, Buddy, Best/Worst-Fit, Banqueiro, estados Java, condições de Coffman, modelos de segurança e respostas de V/F e MC contra as fontes oficiais e contra `verifica_calculos.py`.
+  b) **Lacunas face aos testes do ano passado (PRIORIDADE MÁXIMA):** começa por verificar **pergunta a pergunta** todos os exames e fichas em `SO\Stuff-LSIRC\2ºano\1ºsemestre\SO` (`Exame_EN_SO_24_25.pdf` via PNG, `SO_Teste_Modelo.pdf` + `solucao_SO-Teste_Modelo_2024-2025_v3.pdf`, `T-Exercícios Teórico-Práticos_2025_2026.pdf`, `T-Exercícios de Algoritmos de Escalonamento.pdf`, `Exame_EN_Parte1_SO_22_23.pdf`, `Exame_EN_SO_16_17.pdf`, `SO EXAME.pdf`, `Algoritmo_do_Banqueiro-Exercicio.pdf`, `ESCOLHAS MULTIPLAS.pdf`). Depois cruza com `SO\Teorica\SO-T-01..08`, `SO\Pratica\PL_01..09` e `enunciado\2026_2027_so_tp_v2.pdf`.
+     Para CADA pergunta de exame real, confirma se o `PDF` permite respondê-la diretamente em segundos na mesa do teste; se faltar alguma coisa (ex.: esqueleto Java de Deadlock + Banqueiro da Q.VII do Exame 24/25, C-SCAN, escolhas múltiplas recorrentes, etc.), adiciona de forma concisa sem palha.
+  c) **Clareza e legibilidade em papel:** identifica qualquer frase ambígua, fórmula pouco destacada, tabela apertada ou quebra de página infeliz.
+1.4 Regista todas as descobertas em `SCRATCH\audit_pdf\RELATORIO_AUDITORIA.md` (separando: ERROS CORRIGIDOS | MELHORIAS DE CONTEÚDO | MELHORIAS DE LAYOUT).
+
+==================================================
+2. FASE 2: MELHORAR E REGENERAR O PDF (SE HOUVER MELHORIAS)
+==================================================
+2.1 Mantém estritamente o formato aprovado pelo utilizador:
+  - **100% Preto e Branco (P&B)** otimizado para impressão (preto `#000`, branco `#fff`, cinzentos nítidos; sem cores).
+  - **1 única coluna contínua** (NUNCA 2 colunas lado a lado).
+  - **Estrutura A / B / C** (`A1–A2` Trabalho Prático geral em Java; `B1–B6` Teoria completa com exemplos resolvidos integrados diretamente dentro de cada tema — `B3` Escalonamento, `B4` Deadlocks + Banqueiro, `B5` MMU + Paginação, `B6` Buddy + Alocação + Segurança; `C1–C3` Padrões Java, 10 Rasteiras V/F e Monitor vs Semáforo / `C-SCAN`).
+  - **Zero rótulos explícitos de exames/testes:** NUNCA escrever `"Exame 24/25"`, `"Exame 22/23"`, `"Teste Modelo"`, `"Q.I"`, `"Stuff-LSIRC"` no PDF, nem criar uma secção separada só para testes — tudo deve parecer apontamentos pessoais organizados por tema.
+  - **Linguagem simples e termos dos PowerPoints:** explicações diretas em PT-PT fácil de perceber à primeira (como para quem não domina SO), mantendo os termos exatos dos PowerPoints entre parênteses (ex.: *impasse/deadlock*, *míngua/starvation*, *espera ativa*, *escalonamento*).
+  - **Zero cortes e paginação com número:** `break-inside: avoid` em `.block`, `.subblock`, todas as tabelas e blocos de código (nunca cortar uma frase, tabela, exemplo ou código a meio entre páginas). Estampar rodapé limpo com `Página X / Y` via PyMuPDF.
+  - **Paginação limpa em A4:** alvo **6 páginas A4 exatas** (3 folhas físicas frente e verso; máximo 8 páginas = 4 folhas, zero páginas finais quase vazias).
+2.2 Gera o HTML de impressão a partir de `SCRATCH\estudo\scripts\build_folha_consulta_pdf.py` (ou `SCRATCH\audit_pdf\folha_final.html`, UTF-8), converte com Edge headless (`--headless --disable-gpu --no-pdf-header-footer --print-to-pdf=...`) e estampa os números de página (`Página X / Y`) com PyMuPDF para `SO\Folha_Consulta_SO_18Dez.pdf`.
+
+==================================================
+3. FASE 3: VALIDAÇÃO FINAL DO PDF
+==================================================
+3.1 Extrai texto do PDF final e confirma: `0` mojibake, `0` placeholders, `0` menções proibidas a exames/testes (`Exame`, `Teste Modelo`, `Stuff-LSIRC`, `Q.I`..`Q.VII`), todas as secções `A1–A2`, `B1–B6`, `C1–C3` presentes, `Página X / Y` em todas as páginas, e 100% dos números-chave a bater com `verifica_calculos.py`.
+3.2 Renderiza TODAS as páginas do PDF final para PNG (`SCRATCH\audit_pdf\img\depois_p*.png`) e INSPECIONA VISUALMENTE cada página (margens, legibilidade, zero blocos/frases/tabelas cortados a meio, rodapé `Página X / Y` visível, P&B nítido).
+3.3 Confirma `SHA256` de todas as fontes originais em `SO` igual a `hashes_antes.csv` (`0` alterações).
+
+==================================================
+4. RESPOSTA FINAL (CURTA, PT-PT, SEM GERÚNDIO)
+==================================================
+Apresenta:
+- Veredito da auditoria (erros encontrados/corrigidos, nº de cálculos confirmados por script).
+- Melhorias aplicadas ao conteúdo e/ou layout (ou confirmação de que já estava correto).
+- Nº final de páginas A4 (e folhas físicas frente e verso) + confirmação de `0` fontes alteradas.
+- Link clicável para `[Folha_Consulta_SO_18Dez.pdf](file:///c:/Users/Sapo%20Gaming/LEI%201_2_ANO_1_SEMESTRE/SO/Folha_Consulta_SO_18Dez.pdf)`.

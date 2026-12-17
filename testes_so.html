@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testes de SO — Resolver 1 por 1</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --ink: #111111;
+    --muted: #555555;
+    --line: #d4d4d4;
+    --soft: #f5f5f5;
+    --red: #c62828;
+    --green: #1b5e20;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+  }
+  header {
+    border-bottom: 2px solid #000;
+    padding: 16px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 20px; font-weight: 800; }
+  header .sub { font-size: 13px; color: var(--muted); }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--line);
+    background: var(--soft);
+  }
+  .tab {
+    border: 1.5px solid #000;
+    background: #fff;
+    color: #000;
+    padding: 7px 13px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    border-radius: 3px;
+  }
+  .tab.active { background: #000; color: #fff; }
+  .bar {
+    padding: 10px 24px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+  }
+  .qmap { display: flex; flex-wrap: wrap; gap: 6px; }
+  .qdot {
+    min-width: 34px;
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid #000;
+    background: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    border-radius: 3px;
+  }
+  .qdot.cur { outline: 2px solid var(--red); outline-offset: 1px; }
+  .qdot.ok { background: #e8f5e9; border-color: var(--green); color: var(--green); }
+  .qdot.err { background: #ffebee; border-color: var(--red); color: var(--red); }
+  main {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  .qhead {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 2px solid #000;
+    padding-bottom: 6px;
+    margin-bottom: 14px;
+  }
+  .qhead h2 { margin: 0; font-size: 18px; }
+  .pts { font-size: 13px; font-weight: 700; color: var(--red); }
+  .prompt { font-size: 15px; margin-bottom: 18px; }
+  code {
+    font-family: Consolas, "Courier New", monospace;
+    background: #efefef;
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-size: 13.5px;
+  }
+  pre {
+    font-family: Consolas, "Courier New", monospace;
+    background: #f6f6f6;
+    border: 1px solid #bbb;
+    padding: 10px 12px;
+    overflow-x: auto;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .opt {
+    display: block;
+    border: 1.5px solid #bbb;
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    border-radius: 3px;
+    background: #fff;
+  }
+  .opt:hover { border-color: #000; }
+  .opt input { margin-right: 10px; }
+  .opt.correct { border-color: var(--green); background: #e8f5e9; font-weight: 700; }
+  .opt.wrong { border-color: var(--red); background: #ffebee; }
+  .calc-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .calc-row label { min-width: 240px; font-weight: 700; font-size: 14px; }
+  .calc-row input {
+    padding: 7px 10px;
+    font-size: 14px;
+    border: 1.5px solid #000;
+    width: 170px;
+    border-radius: 3px;
+  }
+  textarea {
+    width: 100%;
+    min-height: 130px;
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 14px;
+    border: 1.5px solid #888;
+    border-radius: 3px;
+    margin-top: 6px;
+  }
+  .actions {
+    margin-top: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  button.btn {
+    border: 1.5px solid #000;
+    background: #000;
+    color: #fff;
+    padding: 9px 16px;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    border-radius: 3px;
+  }
+  button.btn.sec { background: #fff; color: #000; }
+  button.btn.ok { background: var(--green); border-color: var(--green); color: #fff; }
+  button.btn.err { background: var(--red); border-color: var(--red); color: #fff; }
+  .feedback {
+    margin-top: 18px;
+    padding: 14px 16px;
+    border: 1.5px solid #000;
+    border-left: 5px solid #000;
+    background: #fafafa;
+    font-size: 14px;
+  }
+  .feedback.ok { border-left-color: var(--green); background: #f1f8f2; }
+  .feedback.err { border-left-color: var(--red); background: #fff5f5; }
+  .verdict { font-weight: 800; font-size: 15px; margin-bottom: 8px; }
+  .verdict.ok { color: var(--green); }
+  .verdict.err { color: var(--red); }
+  .nav-bottom {
+    margin-top: 24px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+  }
+  .score { font-weight: 800; }
+  .score span { color: var(--red); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Testes Anteriores de SO — Resolver 1 por 1</h1>
+    <div class="sub">Escolhe um teste, responde à questão e verifica logo se acertaste.</div>
+  </div>
+  <div class="score" id="scoreBox"></div>
+</header>
+
+<div class="tabs" id="tabs"></div>
+<div class="bar">
+  <div class="qmap" id="qmap"></div>
+  <div>
+    <button class="btn sec" style="padding:5px 10px;font-size:12px" onclick="exportTestesTxt()">Guardar respostas (.txt)</button>
+    <button class="btn sec" style="padding:5px 10px;font-size:12px" onclick="resetExam()">Recomeçar este teste</button>
+  </div>
+</div>
+
+<main id="stage"></main>
+
+<script>
+const EXAMS = [{"id": "ex2425", "title": "Exame Época Normal 2024/2025", "subtitle": "Parte I (Teórica) + Parte II (Java) · 15-01-2025", "questions": [{"num": "I.I", "pts": "1,0 val (errada: −0,5)", "type": "mc", "prompt": "Os sistemas operativos modernos têm, genericamente, como objetivo:", "options": ["a) Disponibilizar para um utilizador um ambiente de execução de programas num sistema computacional de modo conveniente e eficiente;", "b) Alocar os diversos recursos computacionais necessários para desempenhar as tarefas pedidas, de um modo justo e eficiente dentro do possível;", "c) Supervisionar a execução dos programas do utilizador para prevenir erros e um uso impróprio do computador bem como controlar e gerir a operação de dispositivos de entrada e saída de dados;", "d) Todas as anteriores."], "correct": 3, "solution": "<strong>Resposta correta: d) Todas as anteriores.</strong><br>Um SO moderno combina os três papéis: conveniência/eficiência (interface ao utilizador), gestor/alocador justo de recursos (CPU, memória, E/S) e supervisor de controlo para evitar erros e acessos indevidos."}, {"num": "I.II", "pts": "1,0 val (errada: −0,5)", "type": "mc", "prompt": "Os algoritmos de escalonamento do tipo preemptivo são utilizados em sistemas operativos:", "options": ["a) De modo a impedir interrupções e falhas na execução de processos;", "b) Com o objetivo de permitir aos processos na fila de execução terminarem mais rapidamente, independentemente da sua prioridade;", "c) Com o intuito de atribuir total controlo aos processos em execução até para alterarem o seu estado;", "d) Para acomodar diferentes prioridades em tarefas em que o tempo de execução é crítico."], "correct": 3, "solution": "<strong>Resposta correta: d)</strong><br>No escalonamento preemptivo o SO pode interromper um processo em execução para ceder o CPU a outro mais prioritário ou urgente (ex.: SRTF, Round-Robin, Prioridades Preemptivas). As opções a) e c) descrevem escalonamento não-preemptivo."}, {"num": "I.III", "pts": "1,0 val (errada: −0,5)", "type": "mc", "prompt": "Há uma clara distinção entre o modo <em>kernel</em> e o modo <em>utilizador</em> como formas rudimentares de proteção (segurança) num sistema operativo pois:", "options": ["a) O CPU a executar em modo utilizador poderá ter acesso direto a recursos computacionais que, em certas circunstâncias, em modo kernel não o tem;", "b) Quando o CPU executa em modo utilizador atribui mais privilégios a processos do que em modo kernel;", "c) Somente quando o CPU executa em modo kernel é possível recorrer a algumas funcionalidades de proteção, ao contrário quando é executado em modo utilizador;", "d) Certas instruções só podem ser executadas quando o CPU está em modo kernel, pois quando está a ser executado em modo utilizador haverá limitações na sua capacidade."], "correct": 3, "solution": "<strong>Resposta correta: d)</strong><br>Instruções privilegiadas (acesso direto a hardware/E/S, alteração de tabelas de páginas, gestão de interrupções) só podem executar em modo kernel; programas de utilizador têm de pedir ao SO via <em>system calls</em>."}, {"num": "I.IV", "pts": "1,0 val (errada: −0,5)", "type": "mc", "prompt": "Considere um sistema computacional em que o espaço de endereçamento lógico (virtual) total é de <strong>64 páginas</strong>, em que cada página contém um tamanho de <strong>1024 bits</strong>, mapeado num espaço de memória física de <strong>32 frames</strong>. Quantos bits são necessários para representar um endereço lógico e físico?", "options": ["a) Endereço lógico: 6; Endereço físico: 5;", "b) Endereço lógico: 16; Endereço físico: 15;", "c) Endereço lógico: 32; Endereço físico: 16;", "d) Endereço lógico: 64; Endereço físico: 32;"], "correct": 1, "solution": "<strong>Resposta correta: b) Lógico: 16; Físico: 15.</strong><br>• Offset (tamanho da página): log₂(1024) = 10 bits.<br>• Número da página (lógico): log₂(64) = 6 bits → 6 + 10 = <strong>16 bits</strong>.<br>• Número do frame (físico): log₂(32) = 5 bits → 5 + 10 = <strong>15 bits</strong>."}, {"num": "II", "pts": "1,0 val", "type": "open", "prompt": "Considerando as várias definições de um sistema operativo, discuta se o mesmo poderá incluir como programas de sistema um <em>web browser</em> ou um programa de e-mail. Justifique se deverá incluir ou não.", "solution": "<strong>Não devem fazer parte do núcleo (kernel) do SO — são aplicações de utilizador.</strong><br>• O SO tem como função gerir hardware, processos, memória, ficheiros e segurança.<br>• Um browser ou cliente de e-mail corre em modo utilizador e comunica com o hardware através de chamadas de sistema.<br>• Embora alguns fabricantes distribuam estas apps pré-instaladas (visão alargada/comercial), tecnicamente não são essenciais ao funcionamento do SO e a sua inclusão no núcleo aumentaria a complexidade e a superfície de ataque."}, {"num": "III", "pts": "2,0 val", "type": "open", "prompt": "“As versões originais de alguns dos mais populares sistemas operativos para dispositivos móveis não disponibilizavam processamento concorrente”.<br>Comente a afirmação, destacando a razão pela qual originalmente os dispositivos móveis não disponibilizavam processamento concorrente e indique pelo menos <strong>três consequências/desafios</strong> que a adição do processamento concorrente a estes sistemas operativos pode trazer.", "solution": "<strong>Razão original:</strong> os primeiros dispositivos móveis tinham recursos muito limitados (CPU single-core fraco, pouca RAM e bateria pequena), pelo que correr apenas uma app em primeiro plano simplificava o SO e poupava energia.<br><strong>3 desafios/consequências da concorrência:</strong><br>1. <strong>Consumo de bateria:</strong> mais processos/threads ativos aumentam o uso do CPU e reduzem a autonomia.<br>2. <strong>Gestão de recursos (CPU e RAM):</strong> necessidade de escalonamento e gestão de memória mais complexos, com risco de degradação de desempenho.<br>3. <strong>Sincronização e segurança:</strong> risco de <em>race conditions</em>, deadlocks e necessidade de isolamento entre aplicações."}, {"num": "IV", "pts": "3,0 val", "type": "calc", "prompt": "Considere 5 processos chegados em <code>t = 0</code> (ordem P1, P2, P3, P4, P5) com durações (ms): <code>P1 = 2</code>, <code>P2 = 1</code>, <code>P3 = 8</code>, <code>P4 = 4</code>, <code>P5 = 5</code>.<br>Aplique <strong>FCFS</strong>, <strong>SJF</strong> e <strong>Round-Robin (quantum = 2)</strong> e calcule o <strong>tempo médio de espera</strong> de cada algoritmo.", "fields": [{"label": "Tempo médio de espera FCFS", "expected": 6.2, "tol": 0.05}, {"label": "Tempo médio de espera SJF", "expected": 4.6, "tol": 0.05}, {"label": "Tempo médio de espera RR (q=2)", "expected": 7.2, "tol": 0.05}], "solution": "• <strong>FCFS:</strong> <code>|P1:0-2|P2:2-3|P3:3-11|P4:11-15|P5:15-20|</code><br>  TAT = (2+3+11+15+20)/5 = <strong>10,2</strong> · Espera = (0+2+3+11+15)/5 = <strong>6,2</strong>.<br>• <strong>SJF:</strong> <code>|P2:0-1|P1:1-3|P4:3-7|P5:7-12|P3:12-20|</code><br>  TAT = (1+3+7+12+20)/5 = <strong>8,6</strong> · Espera = (0+1+3+7+12)/5 = <strong>4,6</strong> (<strong>menor tempo médio de espera</strong>).<br>• <strong>RR (q=2):</strong> <code>|P1:0-2|P2:2-3|P3:3-5|P4:5-7|P5:7-9|P3:9-11|P4:11-13|P5:13-15|P3:15-17|P5:17-18|P3:18-20|</code><br>  Fins: P1=2, P2=3, P3=20, P4=13, P5=18 → TAT = <strong>11,2</strong> · Espera = (0+2+12+9+13)/5 = <strong>7,2</strong>."}, {"num": "VI", "pts": "5,0 val", "type": "open", "prompt": "<strong>Parte II (Java):</strong> Considere a classe <code>Exemplo implements Runnable</code> com <code>public int i;</code>, <code>run() { for (int i=0; i&lt;20; i++) { i = i + 1; } }</code>, <code>printI()</code> e <code>main</code> a fazer <code>ths[i] = new Thread(new Exemplo()); ths[i].start(); this[i].printI();</code>.<br>a) Identifique uma secção crítica e fundamente.<br>b) Corrija o código para proteger a secção crítica.<br>c) Explique a diferença entre <strong>Semáforo</strong> e <strong>Monitor</strong> com exemplos.", "solution": "<strong>a) Secção crítica:</strong> acesso/incremento concorrente (<code>c++</code>) e leitura/impressão do contador partilhado entre as 5 threads (operação não atómica: ler → somar → escrever → <em>race condition</em>). Bugs no original: cada thread criava <code>new Exemplo()</code> (não partilhavam o mesmo contador), <code>int i</code> no <code>for</code> fazia shadowing do atributo, <code>this[i].printI()</code> é inválido em método <code>static</code>.<br><strong>b) Código corrigido:</strong><pre>class Exemplo implements Runnable {\n    private int c = 0;\n    public synchronized void inc() { c++; System.out.println(\"-> \" + c); }\n    public void run() { for (int k = 0; k &lt; 20; k++) inc(); }\n    public static void main(String[] args) {\n        Exemplo partilhado = new Exemplo();\n        for (int k = 0; k &lt; 5; k++) new Thread(partilhado).start();\n    }\n}</pre><strong>c) Monitor vs Semáforo:</strong> Monitor (<code>synchronized</code> + <code>wait()/notifyAll()</code>) é intrínseco a cada objeto e liberta o lock automaticamente; Semáforo (<code>Semaphore(N)</code>) é um contador explícito com <code>acquire()</code>/<code>release()</code> (exige <code>finally</code>) e permite até N threads em simultâneo."}, {"num": "VII", "pts": "5,0 val", "type": "open", "prompt": "<strong>Parte II (Java):</strong> Escreva um programa em Java que simule uma situação de <strong>bloqueio (deadlock)</strong> e um método para o evitar usando o <strong>algoritmo do banqueiro</strong>.", "solution": "<pre>// 1) Simulação de Deadlock (2 locks adquiridos em ordem inversa)\nObject r1 = new Object(), r2 = new Object();\nnew Thread(() -> { synchronized (r1) { synchronized (r2) {} } }).start();\nnew Thread(() -> { synchronized (r2) { synchronized (r1) {} } }).start();\n\n// 2) Evitação com Algoritmo do Banqueiro (verifica Estado Seguro)\nboolean isSafe(int[][] alloc, int[][] max, int[] avail) {\n    int n = alloc.length, m = avail.length;\n    int[] work = avail.clone();\n    boolean[] fin = new boolean[n];\n    for (int k = 0; k &lt; n; k++) {\n        boolean prog = false;\n        for (int i = 0; i &lt; n; i++) if (!fin[i]) {\n            boolean ok = true;\n            for (int j = 0; j &lt; m; j++)\n                if (max[i][j] - alloc[i][j] &gt; work[j]) { ok = false; break; }\n            if (ok) {\n                for (int j = 0; j &lt; m; j++) work[j] += alloc[i][j];\n                fin[i] = true; prog = true;\n            }\n        }\n        if (!prog) break;\n    }\n    for (boolean f : fin) if (!f) return false;\n    return true;\n}</pre>"}]}, {"id": "modelo2425", "title": "Teste Modelo 2024/2025", "subtitle": "Parte I (Teórica) · com solução oficial validada", "questions": [{"num": "I.I", "pts": "1,0 val (errada: −0,5)", "type": "mc", "prompt": "A concorrência em Sistemas Operativos baseia-se nos pressupostos que:", "options": ["a) cada processo em execução tem a sua própria memória e recursos (não partilhados);", "b) há a possibilidade de sincronização em diferentes níveis de abstração;", "c) há alocação justa de tempo de CPU por diferentes processos;", "d) todas as anteriores."], "correct": 3, "solution": "<strong>Resposta correta: d) todas as anteriores.</strong><br>Segundo a solução oficial do Teste Modelo, a concorrência assenta no isolamento de processos, na sincronização a vários níveis e na alocação justa de tempo de CPU."}, {"num": "I.II", "pts": "1,0 val (errada: −0,5)", "type": "mc", "prompt": "Os algoritmos de escalonamento do tipo preemptivo são utilizados em sistemas operativos:", "options": ["a) para que não exista interrupções na execução de processos ou tarefas;", "b) de modo a acomodar diferentes prioridades em tarefas em que o tempo de execução é crítico;", "c) permitindo que um processo termine o mais rapidamente possível, dando-lhe os recursos necessários para que execute sem a existência de interrupções;", "d) para permitir que os processos ou tarefas executem com total controlo até alterarem para o estado de espera ou terminarem."], "correct": 1, "solution": "<strong>Resposta correta: b)</strong><br>Permitem interromper a execução de um processo para dar lugar a tarefas mais prioritárias ou de tempo crítico."}, {"num": "I.III", "pts": "1,0 val (errada: −0,5)", "type": "mc", "prompt": "No que concerne a princípios de segurança em sistemas operativos, a proteção da memória prevê:", "options": ["a) o recurso à não hierarquização de pontos de entrada, ou seja, de chamadas de sistema, na transição de um modo de utilizador para um modo de sistema;", "b) a não utilização de chaves na organização da memória paginada e na distribuição dinâmica de recursos em programação concorrente;", "c) que um processo não aceda a memória não alocada, limitando que um programa ganhe controlo sob uma quantidade não necessária de memória e impacte outros programas em execução;", "d) a utilização de discos não voláteis como uma estratégia de segurança para o armazenamento temporário de operações."], "correct": 2, "solution": "<strong>Resposta correta: c)</strong><br>A proteção de memória isola os espaços de endereçamento, impedindo que um processo leia ou corrompa memória de outros processos ou do kernel."}, {"num": "II", "pts": "2,0 val", "type": "open", "prompt": "“Os <em>page fault</em> não degradam o desempenho geral do sistema operativo pois é da responsabilidade dele que, perante uma exceção lançada pela MMU, aloque imediatamente os recursos necessários para que o processo aceda a uma página na memória adequadamente mapeada na memória virtual”.<br>Comente a afirmação, indicando vantagens e desvantagens das técnicas de gestão de memória nos SO modernos.", "solution": "<strong>A afirmação é FALSA.</strong><br>• Um <em>page fault</em> <strong>degrada significativamente o desempenho</strong>: gera uma interrupção/trap, suspende o processo, obriga o SO a ler a página em disco (ordens de grandeza mais lento que a RAM) e a atualizar a tabela de páginas (e eventualmente substituir outra página). Em excesso causa <em>thrashing</em>.<br>• <strong>Vantagens da memória virtual/paginação:</strong> programas maiores do que a RAM física, isolamento/proteção entre processos, elimina fragmentação externa.<br>• <strong>Desvantagens:</strong> sobrecarga de tradução (mitigada pela TLB), fragmentação interna na última página e penalização dos page faults."}, {"num": "III", "pts": "1,5 val", "type": "calc", "prompt": "Sistema com <strong>128 KB</strong> de memória virtual por paging e páginas de <strong>16 KB</strong> (16384 B).<br>Tabela de páginas (linha 0-based): <code>L0:(110, 1)</code> · <code>L1:(101, 1)</code> · <code>L2:(001, 0)</code> · <code>L3:(001, 1)</code> · <code>L4:(000, 0)</code> · <code>L5:(110, 1)</code>.<br>Indique o endereço físico (em decimal) correspondente a:<br>a) Endereço virtual <strong>25820</strong><br>b) Endereço virtual <strong>10000</strong>", "fields": [{"label": "a) Endereço físico para 25820", "expected": 91356, "tol": 0}, {"label": "b) Endereço físico para 10000", "expected": 108304, "tol": 0}], "solution": "• <strong>a) Virtual 25820:</strong> <code>25820 ÷ 16384 = 1</code>, resto <code>9436</code> → Linha 1 = <code>101</code> (frame 5, bit=1) → <code>5 × 16384 + 9436 = </code><strong>91356</strong>.<br>• <strong>b) Virtual 10000:</strong> <code>10000 ÷ 16384 = 0</code>, resto <code>10000</code> → Linha 0 = <code>110</code> (frame 6, bit=1) → <code>6 × 16384 + 10000 = </code><strong>108304</strong>."}, {"num": "IV", "pts": "2,0 val", "type": "calc", "prompt": "Processos: <code>P0(0.0, 0.2)</code>, <code>P1(0.0, 0.1)</code>, <code>P2(0.1, 0.1)</code>, <code>P3(0.1, 0.5)</code>, <code>P4(0.5, 0.2)</code>, <code>P5(0.5, 0.3)</code>.<br>Calcule o <strong>tempo médio de turnaround</strong> e o <strong>tempo médio de espera</strong> em <strong>SRTF</strong>, e compare com <strong>Round-Robin (q = 0,6)</strong> (na solução oficial usa-se q=0,6; no enunciado original dizia 0,2).", "fields": [{"label": "SRTF — Tempo médio de espera", "expected": 0.2, "tol": 0.01}, {"label": "SRTF — Turnaround médio", "expected": 0.43333, "tol": 0.01}, {"label": "RR (q=0,6) — Tempo médio de espera", "expected": 0.28333, "tol": 0.01}], "solution": "• <strong>SRTF:</strong> <code>|P1:0-0.1|P2:0.1-0.2|P0:0.2-0.4|P3:0.4-0.5|P4:0.5-0.7|P5:0.7-1.0|P3:1.0-1.4|</code><br>  TAT = (0.4+0.1+0.1+1.3+0.2+0.5)/6 = <strong>0,43333</strong> · Espera = (0.2+0+0+0.8+0+0.2)/6 = <strong>0,20000</strong>.<br>• <strong>RR (q=0,6):</strong> <code>|P0:0-0.2|P1:0.2-0.3|P2:0.3-0.4|P3:0.4-0.9|P4:0.9-1.1|P5:1.1-1.4|</code><br>  TAT = (0.2+0.3+0.3+0.8+0.6+0.9)/6 = <strong>0,51667</strong> · Espera = (0+0.2+0.2+0.3+0.4+0.6)/6 = <strong>0,28333</strong>.<br>Conclusão: a sequência e as médias são diferentes; o SRTF obtém menor espera média."}, {"num": "V", "pts": "1,5 val", "type": "open", "prompt": "Computador com <strong>1 MB (1024 KB)</strong> gerido pelo <strong>algoritmo Buddy</strong>. Mostre a divisão da memória após:<br>1. Novo P1 (200K) · 2. Novo P2 (140K) · 3. Novo P3 (64K) · 4. Novo P4 (200K) · 5. Saem P1 e P2 · 6. Novo P5 (65K) · 7. Sai P3.", "solution": "1. P1 (256K): <code>[P1:256][L:256][L:512]</code><br>2. P2 (256K): <code>[P1:256][P2:256][L:512]</code><br>3. P3 (64K): <code>[P1:256][P2:256][P3:64][L:64][L:128][L:256]</code><br>4. P4 (256K): <code>[P1:256][P2:256][P3:64][L:64][L:128][P4:256]</code><br>5. Saem P1 e P2 (fundem gémeos 256+256 → 512): <code>[L:512][P3:64][L:64][L:128][P4:256]</code><br>6. P5 (128K): <code>[L:512][P3:64][L:64][P5:128][P4:256]</code><br>7. Sai P3 (funde gémeos 64+64 → 128): <strong><code>[L:512][L:128][P5:128][P4:256]</code></strong>."}]}, {"id": "ex2223", "title": "Exame Época Normal 2022/2023", "subtitle": "Parte I (Teórica) · 03-02-2023", "questions": [{"num": "I.I", "pts": "0,5 val (errada: −0,25)", "type": "mc", "prompt": "Sistemas multi-programados requerem a capacidade de alternar entre processos ativos (em execução) o que permite:", "options": ["a) maior facilidade no rastreamento dos processos;", "b) a aplicação da técnica de context swapping;", "c) a troca de mensagens entre processos a serem executados em cada núcleo;", "d) determinar a ordem de execução dos processos."], "correct": 3, "solution": "<strong>Resposta correta: d) determinar a ordem de execução dos processos</strong> (através do escalonamento de CPU; nota: alternar entre processos usa <em>context switching</em>, não <em>context swapping</em>)."}, {"num": "I.II", "pts": "0,5 val (errada: −0,25)", "type": "mc", "prompt": "Dois ou mais processos estão em competição quando partilham dados ou um recurso de um sistema. Portanto:", "options": ["a) estes processos não se comunicam, apenas são executados no mesmo sistema;", "b) bloqueiam a passagem de mensagens entre eles;", "c) causam o uso desordenado de mais recursos;", "d) nenhuma das anteriores."], "correct": 3, "solution": "<strong>Resposta correta: d) nenhuma das anteriores.</strong><br>Processos em competição podem comunicar (ex.: via memória partilhada) e a competição exige mecanismos de exclusão mútua/sincronização para evitar inconsistências, não implicando automaticamente nenhuma das opções a)–c)."}, {"num": "I.III", "pts": "0,5 val (errada: −0,25)", "type": "mc", "prompt": "A execução condicionada de duas ou mais threads quando há alteração de valor num objeto partilhado entre elas pode originar problemas tais como:", "options": ["a) a troca de mensagens entre os processos;", "b) centralidade de recursos;", "c) capacidade de informar o utilizador de como o sistema ultrapassou as falhas de hardware e software;", "d) um impasse e míngua."], "correct": 3, "solution": "<strong>Resposta correta: d) um impasse e míngua</strong> (<em>deadlock</em> e <em>starvation</em>)."}, {"num": "II", "pts": "2,0 val", "type": "open", "prompt": "“As duas técnicas de gestão de memória comuns para a alocação e desalocação de memória são a 'mudança de contexto' e 'paging'. Ambas reduzem a fragmentação interna do espaço de endereçamento de um programa, melhorando o seu desempenho em tempo de execução.”<br>Comente a afirmação, indicando se concorda ou não e dê um exemplo concreto.", "solution": "<strong>Discordo totalmente — a afirmação tem 2 erros graves:</strong><br>1. <strong>Mudança de contexto (context switch)</strong> NÃO é uma técnica de gestão de memória; pertence ao <strong>escalonamento de CPU</strong> (guardar/restaurar o PCB/registos) e introduz overhead.<br>2. <strong>Paging (paginação)</strong> elimina a fragmentação <strong>EXTERNA</strong> (não a interna) — na verdade, mantém <strong>fragmentação interna</strong> na última página quando o processo não a preenche por completo (ex.: páginas de 4 KB com programa de 5 KB desperdiça 3 KB na 2.ª página)."}, {"num": "III", "pts": "2,5 val", "type": "calc", "prompt": "Sistema com <strong>16 KB</strong> de memória virtual por paging, páginas de <strong>1 KB</strong> (1024 B).<br>Tabela (linha 0-based): <code>L0:(0110, 1)</code> · <code>L1:(1101, 1)</code> · <code>L2:(0001, 0)</code> · <code>L3:(0001, 1)</code> · <code>L4:(0000, 0)</code> · <code>L5:(1110, 1)</code>.<br>Indique o endereço físico correspondente a:<br>a) Endereço virtual <strong>5726</strong><br>b) Endereço virtual <strong>2023</strong>", "fields": [{"label": "a) Endereço físico para 5726", "expected": 14942, "tol": 0}, {"label": "b) Endereço físico para 2023", "expected": 14311, "tol": 0}], "solution": "• <strong>a) Virtual 5726:</strong> <code>5726 ÷ 1024 = 5</code>, resto <code>606</code> → Linha 5 = <code>1110</code> (frame 14, bit=1) → <code>14 × 1024 + 606 = </code><strong>14942</strong>.<br>• <strong>b) Virtual 2023:</strong> <code>2023 ÷ 1024 = 1</code>, resto <code>999</code> → Linha 1 = <code>1101</code> (frame 13, bit=1) → <code>13 × 1024 + 999 = </code><strong>14311</strong>."}, {"num": "IV", "pts": "2,0 val", "type": "open", "prompt": "Dadas as partições livres de <code>100K, 500K, 200K, 300K e 600K</code> (por ordem) e os processos <code>12K, 417K, 112K e 426K</code> (por ordem), como alocam <strong>Best-fit</strong> e <strong>Worst-fit</strong>? Qual é mais eficiente neste caso?", "solution": "• <strong>Best-fit (menor buraco onde cabe):</strong> 12K→100K (sobra 88K), 417K→500K (sobra 83K), 112K→200K (sobra 88K), 426K→600K (sobra 174K) → <strong>aloca todos os 4 processos</strong>.<br>• <strong>Worst-fit (maior buraco livre):</strong> 12K→600K (sobra 588K), 417K→588K (sobra 171K), 112K→500K (sobra 388K), 426K→<strong>não cabe</strong> (maior buraco restante é 388K).<br>• <strong>Mais eficiente:</strong> Best-fit, porque consegue alocar todos os processos."}, {"num": "V", "pts": "2,0 val", "type": "calc", "prompt": "Processos: <code>P0(0.0, 0.2)</code>, <code>P1(0.1, 0.5)</code>, <code>P2(0.2, 0.1)</code>, <code>P3(0.3, 0.4)</code>, <code>P4(0.6, 0.2)</code>, <code>P5(1.0, 0.3)</code>.<br>Calcule o <strong>tempo médio de turnaround</strong> usando <strong>SRTF</strong>.", "fields": [{"label": "SRTF — Tempo médio de turnaround", "expected": 0.48333, "tol": 0.01}], "solution": "<strong>Gantt SRTF:</strong> <code>|P0:0.0-0.2|P2:0.2-0.3|P3:0.3-0.7|P4:0.7-0.9|P1:0.9-1.0|P5:1.0-1.3|P1:1.3-1.7|</code><br>Turnarounds (Fim − Chegada): P0=0.2, P1=1.6, P2=0.1, P3=0.4, P4=0.3, P5=0.3.<br>Soma = 2,9 → Média = <code>2,9 / 6 = </code><strong>0,48333</strong> (Espera média = 0,2)."}, {"num": "VI", "pts": "2,0 val", "type": "open", "prompt": "<strong>Algoritmo do Banqueiro:</strong><br>Alocado: <code>P0(0,0,2) P1(2,4,1) P2(3,0,2) P3(2,0,0)</code><br>Máximo: <code>P0(4,3,3) P1(2,6,2)* P2(9,0,2) P3(3,2,2)</code> (*no original P1 tinha 2,2,2 com typo; assuma Need B=0 ou Max B=6)<br>Disponível inicial: <code>(2, 3, 1)</code>.<br>Determine se existe sequência segura.", "solution": "<strong>Need = Max − Aloc:</strong> P0(4,3,1), P1(0,2,1) [ou (0,0,1)], P2(6,0,0), P3(1,2,2).<br>1. Work=(2,3,1): <strong>P1</strong> corre → Work=(4,7,2)<br>2. Work=(4,7,2): <strong>P3</strong> corre → Work=(6,7,2) (P0 também já cabia!)<br>3. Work=(6,7,2): <strong>P0</strong> corre → Work=(6,7,4)<br>4. Work=(6,7,4): <strong>P2</strong> corre → Work=(9,7,6)<br><strong>Sim, Estado Seguro:</strong> sequência <strong>&lt;P1, P3, P0, P2&gt;</strong> (ou <code>&lt;P1, P0, P3, P2&gt;</code>)."}]}, {"id": "ex1617", "title": "Exame Época Normal 2016/2017", "subtitle": "Parte I (Teórica e Cálculos) · 27-06-2017", "questions": [{"num": "1 (a–d)", "pts": "2,0 val", "type": "open", "prompt": "Indique <strong>V ou F</strong> e reescreva corretamente as falsas (simples negação = 0 pontos):<br>a) Em escalonamento preemptivo, após a atribuição do CPU a um processo, este é executado até ao fim.<br>b) Uma situação de bloqueio acontece sempre que surge uma espera circular por recursos com várias instâncias.<br>c) O princípio de localidade de referência espacial refere-se aos acessos a uma zona de memória temporalmente próximos entre si.<br>d) A técnica de evitar deadlocks necessita de suporte para o rollback sobre recursos.", "solution": "• <strong>a) FALSO</strong> — Em escalonamento <strong>não-preemptivo</strong> o processo executa até ao fim (ou até bloquear); no preemptivo o SO pode interrompê-lo.<br>• <strong>b) FALSO</strong> — Com várias instâncias por recurso, a espera circular é condição necessária mas <strong>não suficiente</strong> para haver deadlock.<br>• <strong>c) FALSO</strong> — Localidade <strong>espacial</strong> refere-se a acessos a endereços <strong>fisicamente próximos</strong>; acessos próximos no tempo são localidade <strong>temporal</strong>.<br>• <strong>d) FALSO</strong> — O suporte para <em>rollback</em> pertence à técnica de <strong>recuperação</strong> de deadlocks (evitação usa algoritmos como o Banqueiro)."}, {"num": "2", "pts": "1,25 val", "type": "open", "prompt": "Memória de <strong>512 KB</strong> gerida pelo <strong>algoritmo Buddy</strong>:<br>a) Chega P1 (129KB) · b) Chega P2 (65KB) · c) Sai P1 · d) Chega P3 (120KB) · e) Sai P2 · f) Chega P4 (125KB).", "solution": "a) P1 (→256K): <code>[P1:256][L:256]</code><br>b) P2 (→128K): <code>[P1:256][P2:128][L:128]</code><br>c) Sai P1: <code>[L:256][P2:128][L:128]</code><br>d) P3 (→128K): <code>[L:256][P2:128][P3:128]</code><br>e) Sai P2: <code>[L:256][L:128][P3:128]</code><br>f) P4 (→128K): <strong><code>[L:256][P4:128][P3:128]</code></strong>."}, {"num": "3", "pts": "1,25 val", "type": "open", "prompt": "Lista inicial: <code>[h|76K] - [p1|18K] - [p3|82K] - [h|128K] - [p2|51K] - [h|200K]</code>.<br>Aplique <strong>Worst-Fit</strong> para: a) Chega P4 (82K) · b) Chega P5 (52K) · c) Sai P3 · d) Chega P6 (10K).", "solution": "a) P4 (82K) vai ao maior buraco (200K → sobra 118K).<br>b) P5 (52K) vai ao maior buraco (128K → sobra 76K).<br>c) Sai P3 (82K vira buraco <code>[h|82K]</code>).<br>d) P6 (10K) vai ao maior buraco (118K → sobra 108K).<br><strong>Lista final:</strong> <code>[h|76K] - [p1|18K] - [h|82K] - [p5|52K] - [h|76K] - [p2|51K] - [p4|82K] - [p6|10K] - [h|108K]</code>."}, {"num": "4", "pts": "2,0 val", "type": "calc", "prompt": "Processos: <code>P1(0.3, 1.0)</code>, <code>P2(0.5, 0.8)</code>, <code>P3(0.7, 0.4)</code>, <code>P4(1.1, 0.5)</code>, <code>P5(1.2, 0.7)</code>.<br>Desenhe o Gantt e calcule o <strong>tempo médio de espera</strong> em <strong>SRTF</strong>.", "fields": [{"label": "SRTF — Tempo médio de espera", "expected": 0.86, "tol": 0.02}], "solution": "<strong>Gantt SRTF:</strong> <code>|P1:0.3-0.7|P3:0.7-1.1|P4:1.1-1.6|P1:1.6-2.2|P5:2.2-2.9|P2:2.9-3.7|</code><br>TAT: P1=1.9, P2=3.2, P3=0.4, P4=0.5, P5=1.7 (média 1,54).<br>Espera (TAT − Dur): P1=0.9, P2=2.4, P3=0.0, P4=0.0, P5=1.0 → Média = <code>4,3 / 5 = </code><strong>0,86</strong>."}, {"num": "5", "pts": "2,0 val", "type": "calc", "prompt": "Sistema com <strong>8 KB RAM</strong>, <strong>16 KB virtual</strong>, páginas de <strong>1024 B</strong>.<br>Tabela (linha 0-based): <code>L0:(110,1)</code> · <code>L1:(000,0)</code> · <code>L2:(010,1)</code> · <code>L3:(100,0)</code> · <code>L4:(000,0)</code> · <code>L5:(101,1)</code> · <code>L6:(011,1)</code> · <code>L7:(000,0)</code>.<br>Calcule:<br>a) Endereço físico do endereço virtual <strong>5290</strong><br>b) Endereço lógico do endereço físico <strong>3131</strong>", "fields": [{"label": "a) Físico para virtual 5290", "expected": 5290, "tol": 0}, {"label": "b) Lógico para físico 3131", "expected": 6203, "tol": 0}], "solution": "• <strong>a) Virtual 5290:</strong> <code>5290 ÷ 1024 = 5</code>, resto <code>170</code> → Linha 5 = <code>101</code> (frame 5, bit=1) → <code>5 × 1024 + 170 = </code><strong>5290</strong>.<br>• <strong>b) Físico 3131 (inverso):</strong> <code>3131 ÷ 1024 = 3</code> (frame 3 = <code>011</code>), resto <code>59</code> → procurar <code>011</code> com bit=1 na tabela → <strong>Linha 6</strong> → <code>6 × 1024 + 59 = </code><strong>6203</strong>."}, {"num": "6", "pts": "0,5 val", "type": "open", "prompt": "Semáforo <code>s1</code> inicializado com 6 recursos; PID do pai = 2016:<br><pre>while (getpid() &lt; 2019) {\n    printf(\"I am %d\\n\", getpid());\n    fork();\n    ocupa_recursos(s1);\n}\nprintf(\"I succeeded %d\\n\", getpid());</pre>Apresente um possível resultado da execução.", "solution": "• O processo pai (2016) entra no ciclo, imprime <code>I am 2016</code>, faz <code>fork()</code> criando filho (2017); ambos consomem 1 recurso de <code>s1</code> (restam 4).<br>• Como 2016 e 2017 têm PID &lt; 2019, ambos voltam a iterar e fazer <code>fork()</code> (criando 2018 e 2019), consumindo mais 4 recursos (<code>s1 = 0</code>).<br>• O processo 2019 sai do ciclo e imprime <code>I succeeded 2019</code>; os restantes (2016, 2017, 2018) bloqueiam em <code>ocupa_recursos(s1)</code> na iteração seguinte porque os 6 recursos esgotaram."}, {"num": "7", "pts": "1,0 val", "type": "open", "prompt": "Disco com <strong>150 cilindros (0–149)</strong>. Cabeça está em <strong>15</strong> (tendo atendido anteriormente o <strong>50</strong>). Pedidos: <code>2, 5, 39, 13, 100, 148, 145, 144, 146</code>.<br>Apresente a ordem de atendimento pelo algoritmo <strong>C-SCAN</strong>.", "solution": "Como veio de 50 para 15, o sentido atual é <strong>decrescente</strong> (em direção ao cilindro 0):<br>1. Atende a descer: <strong>13 → 5 → 2</strong> (vai até 0, salta para 149 sem atender no regresso).<br>2. Continua no mesmo sentido decrescente a partir de 149: <strong>148 → 146 → 145 → 144 → 100 → 39</strong>.<br><strong>Ordem final:</strong> <code>13, 5, 2, 148, 146, 145, 144, 100, 39</code>."}]}, {"id": "moodle_quizzes", "title": "Quizzes Moodle (I–VI)", "subtitle": "30 perguntas oficiais dos 6 formulários da disciplina", "questions": [{"num": "Q1.1", "pts": "1 val", "type": "mc", "prompt": "<strong>Quiz I —</strong> O que é um Sistema Operativo?", "options": ["a) Um dispositivo que armazena dados de forma persistente.", "b) Uma biblioteca de funções que permite a compilação de programas.", "c) Um programa de controlo que gere a interação entre utilizadores e hardware.", "d) Um conjunto de aplicações que permite ao utilizador aceder à Internet."], "correct": 2, "solution": "<strong>c) Um programa de controlo que gere a interação entre utilizadores e hardware.</strong>"}, {"num": "Q1.2", "pts": "1 val", "type": "mc", "prompt": "<strong>Quiz I —</strong> Ao executar na linha de comandos <code>java calc</code>, o que está realmente a ser criado e gerido pelo Sistema Operativo?", "options": ["a) Um periférico virtual.", "b) Um ficheiro de código-fonte, que é uma entidade passiva.", "c) Um processo, que é uma entidade ativa.", "d) Um programa, que é uma entidade ativa."], "correct": 2, "solution": "<strong>c) Um processo, que é uma entidade ativa.</strong> (O ficheiro <code>calc.class</code> é um programa passivo; ao executar passa a processo.)"}, {"num": "Q1.3", "pts": "3 val", "type": "open", "prompt": "<strong>Quiz I —</strong> Um computador com apenas 4 GB de RAM consegue executar múltiplos programas simultaneamente sem problemas aparentes. Identifica o conceito fundamental e explica como funciona.", "solution": "<strong>Memória Virtual (com Paginação e Swapping).</strong><br>O SO dá a cada processo um espaço de endereçamento lógico independente, dividido em páginas, mantendo na RAM apenas as páginas ativas (frames) e guardando o resto em disco (swap). Quando uma página em falta é pedida, ocorre um <em>page fault</em> e a MMU/SO trazem-na do disco para a RAM."}, {"num": "Q1.4", "pts": "2 val", "type": "open", "prompt": "<strong>Quiz I —</strong> Em 2–3 frases, explica como a abstração de máquina virtual oferecida pelo SO beneficia programadores e utilizadores.", "solution": "O SO esconde os detalhes complexos do hardware por trás de interfaces uniformes (chamadas de sistema). Assim, os programadores escrevem código portável sem lidar com registos de disco/CPU específicos, e os utilizadores usam vários programas em segurança e facilidade."}, {"num": "Q1.5", "pts": "2 val", "type": "open", "prompt": "<strong>Quiz I —</strong> Qual foi a principal inovação trazida pela multiprogramação em relação aos primeiros sistemas batch?", "solution": "Manter vários programas carregados em memória ao mesmo tempo para que, sempre que um processo bloqueia à espera de E/S (disco, teclado), o CPU mude logo para outro processo pronto — maximizando a utilização do CPU."}, {"num": "Q2.1", "pts": "1 val", "type": "open", "prompt": "<strong>Quiz II —</strong> Associa: A) New, B) Running, C) Waiting, D) Terminated | 1. A executar na CPU, 2. Terminou, 3. Aguarda evento/recurso, 4. A ser criado.", "solution": "<strong>A → 4</strong> (New: a ser criado) · <strong>B → 1</strong> (Running: na CPU) · <strong>C → 3</strong> (Waiting: aguarda evento/recurso) · <strong>D → 2</strong> (Terminated: terminou)."}, {"num": "Q2.2", "pts": "1 val", "type": "open", "prompt": "<strong>Quiz II —</strong> Completa: “O PCB contém três tipos principais de informação: ________, ________ e ________.”", "solution": "<strong>1) Estado do processo</strong> · <strong>2) Contador de programa (PC) e registos do CPU</strong> · <strong>3) Informação de escalonamento, gestão de memória e contabilidade/E/S</strong>."}, {"num": "Q2.3", "pts": "3 val", "type": "open", "prompt": "<strong>Quiz II —</strong> P1: 10 ms, P2: 5 ms, P3: 2 ms. Em <strong>SJF</strong>, qual a ordem de execução e qual processo pode sofrer de <em>starvation</em>?", "solution": "<strong>Ordem SJF:</strong> P3 (2 ms) → P2 (5 ms) → P1 (10 ms).<br><strong>Starvation:</strong> <strong>P1</strong> (o mais longo) pode sofrer de <em>starvation</em> (míngua) se continuarem a chegar processos mais curtos que lhe passam sempre à frente."}, {"num": "Q2.4", "pts": "2 val", "type": "open", "prompt": "<strong>Quiz II —</strong> “Como o Java permite criar vários processos, eles podem partilhar diretamente as variáveis do programa principal.” Comenta e justifica.", "solution": "<strong>Afirmação FALSA.</strong> Cada processo criado em Java (ex.: via <code>ProcessBuilder</code>) tem o seu próprio espaço de memória isolado gerido pelo SO — não partilha variáveis com o programa principal (para comunicar precisa de IPC, como pipes/streams). Quem partilha variáveis diretamente são as <strong>threads</strong> dentro do mesmo processo."}, {"num": "Q2.5", "pts": "2 val", "type": "open", "prompt": "<strong>Quiz II —</strong> Um programa Java lança o Firefox com <code>ProcessBuilder</code> sem <code>waitFor()</code>. O programa Java termina, mas o Firefox continua aberto. Porquê?", "solution": "Porque o Firefox corre num <strong>processo independente do SO</strong> (fora da JVM). Sem <code>waitFor()</code>, a JVM não espera pelo filho e termina o seu próprio processo, deixando o processo filho (órfão) a correr normalmente no sistema."}, {"num": "Q3.1", "pts": "1 val", "type": "mc", "prompt": "<strong>Quiz III —</strong> Cada processo cliente envia mensagens a um processo servidor central, que depois as encaminha. Qual o modelo de comunicação?", "options": ["a) Direta simétrica", "b) Indireta", "c) Mista", "d) Direta assimétrica"], "correct": 3, "solution": "<strong>d) Direta assimétrica</strong> (os clientes nomeiam explicitamente o servidor, mas o servidor recebe de qualquer cliente sem o nomear previamente; se usasse uma fila/mailbox intermédia seria indireta)."}, {"num": "Q3.2", "pts": "1 val", "type": "mc", "prompt": "<strong>Quiz III —</strong> Produtor envia 2 msg/s para uma fila de tamanho 10; consumidor lê 1 msg/s. O que acontece ao longo do tempo?", "options": ["a) O sistema estabiliza após alguns segundos.", "b) O consumidor acelera automaticamente.", "c) As mensagens são descartadas.", "d) O buffer enche e o produtor bloqueia."], "correct": 3, "solution": "<strong>d) O buffer enche e o produtor bloqueia</strong> (ao fim de ~10 s o buffer atinge a capacidade máxima e o produtor tem de esperar que o consumidor liberte espaço)."}, {"num": "Q3.3", "pts": "1 val", "type": "mc", "prompt": "<strong>Quiz III —</strong> Qual das seguintes <strong>NÃO</strong> é uma vantagem da comunicação indireta?", "options": ["a) Diminuição da latência.", "b) Simplificação do sincronismo.", "c) Maior desacoplamento entre processos.", "d) Facilidade de escalabilidade."], "correct": 0, "solution": "<strong>a) Diminuição da latência.</strong> (Passar por uma caixa de correio/mailbox intermédia até pode aumentar ligeiramente a latência, embora dê desacoplamento e escalabilidade.)"}, {"num": "Q3.4", "pts": "4 val", "type": "open", "prompt": "<strong>Quiz III —</strong> Escreve pseudo-código para comunicação: a) <strong>síncrona</strong> e b) <strong>assíncrona</strong> entre Emissor e Recetor.", "solution": "<strong>a) Síncrona (bloqueante / rendezvous):</strong><br>Emissor: <code>send_sync(msg)</code> → bloqueia até o recetor receber.<br>Recetor: <code>recv_sync()</code> → bloqueia até chegar mensagem.<br><strong>b) Assíncrona (não-bloqueante):</strong><br>Emissor: <code>send_async(msg)</code> → coloca no buffer e continua logo.<br>Recetor: <code>msg = recv_async()</code> → lê se houver, ou retorna vazio/continua sem bloquear."}, {"num": "Q3.5", "pts": "2 val", "type": "open", "prompt": "<strong>Quiz III —</strong> Num diálogo com troca de mensagens/sinalização entre <code>t1</code> e <code>t2</code>, o que acontece se <code>t2</code> executar antes de <code>t1</code>?<br><pre>Object lock = new Object();\nThread t1 = new Thread(() -> { synchronized (lock) { pronto = true; lock.notify(); } });\nThread t2 = new Thread(() -> { synchronized (lock) { if (!pronto) lock.wait(); /* lê dados */ } });</pre>", "solution": "<code>t2</code> tenta ler/consumir antes de haver dados prontos — se houver sincronização (<code>wait()/Semaphore</code>), <code>t2</code> bloqueia à espera de <code>t1</code>; se não houver, lê estado inválido/vazio ou perde o sinal (<em>race condition</em> / <em>lost wakeup</em>)."}, {"num": "Q4.1", "pts": "2 val", "type": "open", "prompt": "<strong>Quiz IV —</strong> Explica a diferença entre processo e thread e dá um exemplo prático onde threads são vantajosas.", "solution": "<strong>Processo:</strong> memória isolada e PCB próprio (criação pesada). <strong>Thread:</strong> unidade de execução dentro do processo que partilha código/heap e tem stack/PC próprios (criação leve). Exemplo: servidor web ou editor de texto (1 thread para UI, outra para gravar em disco, outra para corretor)."}, {"num": "Q4.2", "pts": "2 val", "type": "open", "prompt": "<strong>Quiz IV —</strong> Qual a principal vantagem de implementar <code>Runnable</code> em vez de estender <code>Thread</code>?", "solution": "Java só permite herança simples: ao implementar <code>Runnable</code> a classe continua livre para estender outra classe, e separa a tarefa (código) do mecanismo de execução (permite partilhar a mesma instância entre várias threads)."}, {"num": "Q4.3", "pts": "1 val", "type": "mc", "prompt": "<strong>Quiz IV —</strong> Num programa que arranca uma thread secundária e imprime na principal, qual afirmação é verdadeira?<br><pre>Thread t = new Thread(() -> System.out.println(\"Thread secundária\"));\nt.start();\nSystem.out.println(\"Thread principal\");</pre>", "options": ["a) O programa lança exceção por conflito entre as threads.", "b) A ordem pode variar entre execuções.", "c) A mensagem 'Thread principal' é sempre impressa antes.", "d) A mensagem 'Thread secundária' é sempre impressa antes."], "correct": 1, "solution": "<strong>b) A ordem pode variar entre execuções</strong> (depende do escalonador do SO/JVM)."}, {"num": "Q4.4", "pts": "2 val", "type": "mc", "prompt": "<strong>Quiz IV —</strong> O modificador <code>synchronized</code> num método <code>increment()</code> serve para:<br><pre>class Contador {\n    private int count = 0;\n    public synchronized void increment() { count++; }\n}</pre>", "options": ["a) Evitar o uso de join().", "b) Criar uma nova thread automaticamente.", "c) Garantir que apenas uma thread por vez executa increment().", "d) Aumentar a velocidade da execução da thread."], "correct": 2, "solution": "<strong>c) Garantir que apenas uma thread por vez executa increment()</strong> (exclusão mútua sobre o monitor do objeto)."}, {"num": "Q4.5", "pts": "2 val", "type": "mc", "prompt": "<strong>Quiz IV —</strong> Sobre os métodos <code>wait()</code> e <code>notify()</code> em Java, assinale a opção correta.", "options": ["a) São métodos da classe Thread.", "b) Servem apenas para suspender a execução indefinidamente.", "c) Podem ser usados fora de blocos synchronized.", "d) São usados para coordenação entre threads que partilham um objeto."], "correct": 3, "solution": "<strong>d) São usados para coordenação entre threads que partilham um objeto</strong> (pertencem à classe <code>Object</code> e exigem bloco <code>synchronized</code>)."}, {"num": "Q5.1", "pts": "3 val", "type": "open", "prompt": "<strong>Quiz V —</strong> Várias threads <code>Task</code> acedem e alteram uma variável global partilhada em <code>run()</code> sem sincronização. a) Que problemas surgem? b) Como evitar?<br><pre>class Task implements Runnable {\n    static int shared = 0;\n    public void run() { for (int i = 0; i < 1000; i++) shared++; }\n}</pre>", "solution": "<strong>a)</strong> <em>Race condition</em> (resultados inconsistentes/perda de atualizações) e problemas de visibilidade de memória.<br><strong>b)</strong> Proteger a secção crítica com <code>synchronized</code> ou <code>Semaphore(1)</code> (ou usar <code>AtomicInteger</code>)."}, {"num": "Q5.2", "pts": "3 val", "type": "open", "prompt": "<strong>Quiz V —</strong> a) Como funciona <code>t.interrupt()</code>? b) Porque <code>run()</code> captura <code>InterruptedException</code>? c) O que acontece se removermos <code>t.interrupt()</code> do <code>main</code>?<br><pre>class TimerTask extends Thread {\n    public void run() {\n        try {\n            while (!isInterrupted()) { Thread.sleep(1000); System.out.println(\"Tick\"); }\n        } catch (InterruptedException e) { System.out.println(\"Interrompida\"); }\n    }\n}\n// main: TimerTask t = new TimerTask(); t.start(); Thread.sleep(3000); t.interrupt();</pre>", "solution": "<strong>a)</strong> Sinaliza a thread de forma cooperativa para parar (ativa a flag de interrupção).<br><strong>b)</strong> Métodos bloqueantes como <code>sleep()</code>/<code>wait()</code> acordam logo e lançam <code>InterruptedException</code> quando a thread é interrompida.<br><strong>c)</strong> A <code>TimerTask</code> nunca recebe o sinal de paragem e continua a executar indefinidamente."}, {"num": "Q5.3", "pts": "1.5 val", "type": "open", "prompt": "<strong>Quiz V —</strong> Explica porque <code>doWait()</code> usa um ciclo <code>while</code> em vez de um simples <code>if</code>.", "solution": "Para proteger contra <em>spurious wakeups</em> (acordar sem sinal) e garantir que, ao acordar e readquirir o lock, a thread <strong>volta a confirmar a condição</strong> (outra thread pode já a ter alterado)."}, {"num": "Q5.4", "pts": "1.5 val", "type": "open", "prompt": "<strong>Quiz V —</strong> Duas threads devem imprimir alternadamente 'Ping' e 'Pong'. a) Porque pode falhar? b) Como resolver?", "solution": "<strong>a)</strong> Sem coordenação, o escalonador pode correr várias vezes a mesma thread seguida (ex.: Ping, Ping, Pong).<br><strong>b)</strong> Usar um monitor (<code>synchronized</code> + flag booleana <code>turnoPing</code> + <code>while</code> + <code>wait()/notifyAll()</code>) ou dois <code>Semaphore</code> alternados (1 e 0)."}, {"num": "Q5.5", "pts": "1 val", "type": "open", "prompt": "<strong>Quiz V —</strong> a) O que significa 'visibilidade' entre threads? b) Porque leva a leituras inconsistentes? c) Como <code>synchronized</code> resolve?", "solution": "<strong>a)</strong> Garantia de que alterações feitas por uma thread são vistas pelas outras.<br><strong>b)</strong> Cada núcleo do CPU pode guardar cópias locais na sua cache sem atualizar logo a RAM.<br><strong>c)</strong> Ao entrar/sair de <code>synchronized</code>, a JVM força a leitura da RAM e o <em>flush</em> das alterações para a RAM."}, {"num": "Q6.1", "pts": "1 val", "type": "mc", "prompt": "<strong>Quiz VI —</strong> Dois processos bloqueiam dois recursos partilhados em ordem inversa. Quais condições de deadlock estão presentes?", "options": ["a) Espera circular e não preempção apenas.", "b) Retenção e espera e exclusão mútua apenas.", "c) Exclusão mútua, espera circular, não preempção.", "d) Todas as quatro condições necessárias."], "correct": 3, "solution": "<strong>d) Todas as quatro condições necessárias</strong> (Exclusão Mútua, Retenção e Espera, Não Preempção e Espera Circular)."}, {"num": "Q6.2", "pts": "1 val", "type": "open", "prompt": "<strong>Quiz VI —</strong> Num código com semáforos, o que garante que duas threads não escrevem simultaneamente?<br><pre>Semaphore sem = new Semaphore(1);\nvoid escrever(String msg) throws InterruptedException {\n    sem.acquire();\n    try { /* escrita no recurso partilhado */ }\n    finally { sem.release(); }\n}</pre>", "solution": "Um semáforo binário inicializado a <strong>1</strong> (<code>new Semaphore(1)</code>), com <code>acquire()</code> antes da escrita e <code>release()</code> no bloco <code>finally</code>."}, {"num": "Q6.3", "pts": "3 val", "type": "open", "prompt": "<strong>Quiz VI —</strong> Aplicação com 2000 tarefas/mês e 2 deadlocks/mês; Banqueiro elimina deadlocks mas custa 10% de overhead. Dá 1 argumento a favor e 1 contra.", "solution": "<strong>A favor:</strong> elimina completamente os deadlocks (zero paragens inesperadas em produção/sistemas críticos).<br><strong>Contra:</strong> 10% de overhead constante em todas as 2000 tarefas pode não compensar para apenas 2 falhas/mês (pode ser mais barato detetar e recuperar/reiniciar)."}, {"num": "Q6.4", "pts": "1 val", "type": "mc", "prompt": "<strong>Quiz VI —</strong> O sistema operativo consegue detetar diretamente a ocorrência de míngua (<em>starvation</em>)?", "options": ["a) Sim, através do tempo de espera de cada processo.", "b) Não, mas pode mitigar o problema com estratégias de prioridade.", "c) Sim, sempre que uma thread bloqueada excede um tempo limite.", "d) Não, porque starvation é impossível em sistemas com preempção."], "correct": 1, "solution": "<strong>b) Não, mas pode mitigar o problema com estratégias de prioridade</strong> (ex.: <em>Aging</em> — aumentar a prioridade de quem espera há muito tempo)."}, {"num": "Q6.5", "pts": "4 val", "type": "open", "prompt": "<strong>Quiz VI —</strong> Robot com braços A1 e A2 e dois recursos (<code>drill</code> e <code>welder</code>) protegidos por semáforos. a) Qual o risco? b) Como evitar sem mudar a ordem lógica?", "solution": "<strong>a) Risco de deadlock</strong> se A1 segurar <code>drill</code> e pedir <code>welder</code> enquanto A2 segura <code>welder</code> e pede <code>drill</code> (espera circular).<br><strong>b)</strong> Usar <code>tryAcquire(timeout)</code> (se não conseguir o 2.º recurso, liberta o 1.º e tenta depois — quebra Retenção e Espera) ou proteger a aquisição conjunta com um mutex global."}]}];
+const KEY = "so_testes_pratica_v1";
+let state = JSON.parse(localStorage.getItem(KEY) || "{}");
+let curExamIdx = 0;
+let curQIdx = 0;
+
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+function qKey(ei, qi) { return EXAMS[ei].id + "_" + qi; }
+
+function renderTabs() {
+  const el = document.getElementById("tabs");
+  el.innerHTML = EXAMS.map((ex, i) =>
+    `<button class="tab ${i===curExamIdx?'active':''}" onclick="selectExam(${i})">${ex.title} (${ex.questions.length})</button>`
+  ).join("");
+}
+
+function selectExam(i) { curExamIdx = i; curQIdx = 0; renderAll(); }
+function selectQ(i) { curQIdx = i; renderAll(); }
+
+function resetExam() {
+  const ex = EXAMS[curExamIdx];
+  ex.questions.forEach((_, qi) => delete state[qKey(curExamIdx, qi)]);
+  save();
+  curQIdx = 0;
+  renderAll();
+}
+
+function renderBar() {
+  const ex = EXAMS[curExamIdx];
+  let ok = 0, err = 0;
+  const map = document.getElementById("qmap");
+  map.innerHTML = ex.questions.map((q, qi) => {
+    const st = state[qKey(curExamIdx, qi)];
+    let cls = "";
+    if (st && st.status === "ok") { cls = "ok"; ok++; }
+    else if (st && st.status === "err") { cls = "err"; err++; }
+    return `<button class="qdot ${cls} ${qi===curQIdx?'cur':''}" onclick="selectQ(${qi})">${q.num}</button>`;
+  }).join("");
+  document.getElementById("scoreBox").innerHTML =
+    `Certas: <span style="color:var(--green)">${ok}</span> · Erradas: <span>${err}</span> · Por fazer: ${ex.questions.length - ok - err} / ${ex.questions.length}`;
+}
+
+function renderStage() {
+  const ex = EXAMS[curExamIdx];
+  const q = ex.questions[curQIdx];
+  const k = qKey(curExamIdx, curQIdx);
+  const st = state[k] || {};
+  const stage = document.getElementById("stage");
+
+  let body = "";
+  if (q.type === "mc") {
+    body = q.options.map((opt, idx) => {
+      let cls = "";
+      if (st.checked) {
+        if (idx === q.correct) cls = "correct";
+        else if (idx === st.selected) cls = "wrong";
+      }
+      return `<label class="opt ${cls}">
+        <input type="radio" name="mc" value="${idx}" ${st.selected===idx?'checked':''} onchange="pickMC(${idx})">
+        ${opt}
+      </label>`;
+    }).join("");
+    body += `<div class="actions">
+      <button class="btn" onclick="checkMC()">Verificar resposta</button>
+    </div>`;
+  } else if (q.type === "calc") {
+    body = q.fields.map((f, idx) => {
+      const val = (st.vals && st.vals[idx] !== undefined) ? st.vals[idx] : "";
+      return `<div class="calc-row">
+        <label>${f.label}:</label>
+        <input type="text" id="cf_${idx}" value="${val}" placeholder="ex.: 91356 ou 0,433">
+      </div>`;
+    }).join("");
+    body += `<textarea id="draft" placeholder="Rascunho / cálculos (opcional)...">${st.draft || ""}</textarea>
+    <div class="actions">
+      <button class="btn" onclick="checkCalc()">Verificar cálculos</button>
+    </div>`;
+  } else {
+    body = `<textarea id="draft" placeholder="Escreve aqui a tua resposta ou código antes de ver a solução...">${st.draft || ""}</textarea>
+    <div class="actions">
+      <button class="btn" onclick="revealOpen()">Ver solução e corrigir</button>
+      ${st.checked ? `
+        <button class="btn ok" onclick="markOpen('ok')">Acertei</button>
+        <button class="btn err" onclick="markOpen('err')">Errei (rever depois)</button>
+      ` : ""}
+    </div>`;
+  }
+
+  let fb = "";
+  if (st.checked) {
+    const vCls = st.status === "ok" ? "ok" : (st.status === "err" ? "err" : "");
+    const vTxt = st.status === "ok" ? "Correto!" : (st.status === "err" ? "Incorreto — revê a resolução abaixo:" : "Compara a tua resposta com a solução e marca Acertei ou Errei:");
+    fb = `<div class="feedback ${vCls}">
+      <div class="verdict ${vCls}">${vTxt}</div>
+      <div>${q.solution}</div>
+    </div>`;
+  }
+
+  stage.innerHTML = `
+    <div class="qhead">
+      <h2>Questão ${q.num} <span style="font-weight:400;color:var(--muted);font-size:14px">(${curQIdx+1} de ${ex.questions.length} · ${ex.title})</span></h2>
+      <div class="pts">${q.pts}</div>
+    </div>
+    <div class="prompt">${q.prompt}</div>
+    ${body}
+    ${fb}
+    <div class="nav-bottom">
+      <button class="btn sec" ${curQIdx===0?'disabled':''} onclick="selectQ(${curQIdx-1})">← Anterior</button>
+      <button class="btn sec" ${curQIdx===ex.questions.length-1?'disabled':''} onclick="selectQ(${curQIdx+1})">Próxima →</button>
+    </div>
+  `;
+}
+
+function pickMC(idx) {
+  const k = qKey(curExamIdx, curQIdx);
+  state[k] = Object.assign(state[k] || {}, { selected: idx });
+  save();
+}
+
+function checkMC() {
+  const q = EXAMS[curExamIdx].questions[curQIdx];
+  const k = qKey(curExamIdx, curQIdx);
+  const st = state[k] || {};
+  if (st.selected === undefined) { alert("Seleciona primeiro uma opção."); return; }
+  st.checked = true;
+  st.status = (st.selected === q.correct) ? "ok" : "err";
+  state[k] = st;
+  save();
+  renderAll();
+}
+
+function checkCalc() {
+  const q = EXAMS[curExamIdx].questions[curQIdx];
+  const k = qKey(curExamIdx, curQIdx);
+  const vals = q.fields.map((_, idx) => document.getElementById("cf_" + idx).value.trim());
+  const draft = document.getElementById("draft").value;
+  let allOk = true;
+  q.fields.forEach((f, idx) => {
+    const num = parseFloat(vals[idx].replace(",", "."));
+    if (isNaN(num) || Math.abs(num - f.expected) > f.tol) allOk = false;
+  });
+  state[k] = { vals, draft, checked: true, status: allOk ? "ok" : "err" };
+  save();
+  renderAll();
+}
+
+function revealOpen() {
+  const k = qKey(curExamIdx, curQIdx);
+  const draft = document.getElementById("draft").value;
+  const prev = state[k] || {};
+  state[k] = Object.assign(prev, { draft, checked: true });
+  save();
+  renderAll();
+}
+
+function markOpen(status) {
+  const k = qKey(curExamIdx, curQIdx);
+  const draft = document.getElementById("draft") ? document.getElementById("draft").value : (state[k]?.draft || "");
+  state[k] = { draft, checked: true, status };
+  save();
+  renderAll();
+}
+
+function exportTestesTxt() {
+  const lines = ["=== AS MINHAS RESPOSTAS DOS TESTES DE SO ===", "Data: " + new Date().toLocaleString("pt-PT"), ""];
+  let count = 0;
+  EXAMS.forEach((ex, ei) => {
+    const answered = ex.questions.map((q, qi) => ({ q, st: state[qKey(ei, qi)] })).filter(x => x.st && (x.st.checked || x.st.draft || (x.st.vals && x.st.vals.some(v => v))));
+    if (!answered.length) return;
+    lines.push("==================================================");
+    lines.push(ex.title + " (" + answered.length + "/" + ex.questions.length + ")");
+    lines.push("==================================================");
+    answered.forEach(({ q, st }) => {
+      count++;
+      const tmp = document.createElement("div");
+      tmp.innerHTML = q.prompt;
+      lines.push("[" + q.num + "] " + (tmp.textContent || "").trim());
+      if (st.selected !== undefined && q.options) lines.push("Minha escolha: " + q.options[st.selected]);
+      if (st.vals) lines.push("Meus cálculos: " + st.vals.join(" | "));
+      if (st.draft && st.draft.trim()) lines.push("Minha resposta: " + st.draft.trim());
+      if (st.status) lines.push("Resultado: " + (st.status === "ok" ? "Acertei" : "Errei"));
+      tmp.innerHTML = q.solution;
+      lines.push("Solução: " + (tmp.textContent || "").trim());
+      lines.push("");
+    });
+  });
+  if (!count) { alert("Ainda não respondeste a nenhuma questão."); return; }
+  const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "minhas_respostas_testes_so.txt";
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+
+function renderAll() { renderTabs(); renderBar(); renderStage(); }
+renderAll();
+</script>
+</body>
+</html>
